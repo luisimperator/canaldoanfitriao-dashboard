@@ -37,6 +37,8 @@ function ehLpPublica(p: string): boolean {
     p === "/checklist-essencial/app" ||
     // Obrigado da Eduzz da Imersão: 302 pro /i/<codigo> da turma à venda.
     p === "/imersao/obrigado" ||
+    // Link permanente do comprador: 302 pro /i/<codigo> da turma que ele comprou.
+    p === "/imersao/minha-sala" ||
     p.startsWith("/marca/") ||
     p === "/icon-192.png" ||
     p === "/t/pv" ||

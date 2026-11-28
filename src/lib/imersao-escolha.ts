@@ -108,3 +108,45 @@ export function destaqueAntes(inicio: Date, agora: Date): string {
   const ddmm = new Intl.DateTimeFormat("pt-BR", { timeZone: SP, day: "2-digit", month: "2-digit" }).format(inicio);
   return `Começa ${semana}, ${ddmm}`;
 }
+
+// ---------- link permanente do comprador (/imersao/minha-sala?e=<email>) ----------
+//
+// Vai nos e-mails e mensagens que NÃO mudam de semana pra semana (ex.: e-mail 1
+// da jornada de boas-vindas do Mailchimp, com ?e=*|URL:EMAIL|*; Fernando, 28/11:
+// "acabar com a troca semanal de link"). Com as turmas que a pessoa comprou
+// (imersao_compradores, status pago):
+// - a de turma_data mais próxima que ainda não terminou (fim_domingo >= agora) e
+//   está ativa = a turma que ela vai assistir: "turma";
+// - comprou, mas todas já terminaram: a mais recente, "encerrada" (o /i/ dela
+//   mostra "turma encerrada"; nunca manda pra turma que ela não comprou);
+// - não achou compra: "sem_compra" (cai na turma à venda, igual ao obrigado).
+
+export type EscolhaComprador<T> =
+  | { tipo: "turma"; turma: T }
+  | { tipo: "encerrada"; turma: T }
+  | { tipo: "sem_compra" };
+
+export function escolherTurmaDoComprador<T extends TurmaEscolhivel>(
+  turmas: T[],
+  datasCompradas: string[],
+  agora: Date
+): EscolhaComprador<T> {
+  const minhas = turmas.filter((t) => datasCompradas.includes(t.turma_data));
+  if (!minhas.length) return { tipo: "sem_compra" };
+  const viva = maisProxima(minhas, agora);
+  if (viva) return { tipo: "turma", turma: viva };
+  const ultima = [...minhas].sort((a, b) => b.turma_data.localeCompare(a.turma_data))[0];
+  return { tipo: "encerrada", turma: ultima };
+}
+
+/**
+ * E-mail que veio no link (?e=). Minúsculo, sem espaço nas pontas; "+" que o
+ * cliente de e-mail transformou em espaço volta a ser "+". Merge tag não
+ * preenchida (*|EMAIL|*, prévia/teste do Mailchimp) ou texto que não é e-mail
+ * = null.
+ */
+export function emailDoLink(bruto: string | null | undefined): string | null {
+  const e = (bruto ?? "").trim().replace(/ /g, "+").toLowerCase();
+  if (!e || e.length > 254 || e.includes("*|")) return null;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null;
+}
