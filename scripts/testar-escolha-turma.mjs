@@ -1,7 +1,7 @@
 // Testa a escolha de turma do /imersao e do /i/<codigo> com datas simuladas.
 // Rodar: node scripts/testar-escolha-turma.mjs   (Node 22.18+: importa o .ts direto, type stripping)
 import assert from "node:assert/strict";
-import { destaqueAntes, escolherTurmaAVenda, escolherTurmaImersao, escolherTurmaPorCodigo } from "../src/lib/imersao-escolha.ts";
+import { destaqueAntes, emailDoLink, escolherTurmaAVenda, escolherTurmaDoComprador, escolherTurmaImersao, escolherTurmaPorCodigo } from "../src/lib/imersao-escolha.ts";
 import { turmaParaCompra } from "../src/lib/imersao.ts";
 
 // Espelho das linhas de imersao_turmas em produção (21/11/2026).
@@ -94,5 +94,28 @@ for (const [iso, esperado] of [
 ]) {
   caso(`turmaParaCompra ${iso}`, turmaParaCompra(em(iso)), esperado);
 }
+
+// (g): /imersao/minha-sala?e=<email> -> turma que a pessoa COMPROU e ainda não terminou
+const T3 = [
+  { turma_data: "2026-11-21", fim_domingo: "2026-11-22T18:00:00Z", ativa: true, codigo: null },
+  { turma_data: "2026-11-28", fim_domingo: "2026-11-29T18:00:00Z", ativa: true, codigo: CODIGO_28 },
+  { turma_data: "2026-12-05", fim_domingo: "2026-12-06T18:00:00Z", ativa: true, codigo: "OutroCodigo05" },
+];
+const resumoC = (e) => (e.tipo === "sem_compra" ? "sem_compra" : `${e.tipo}:${e.turma.turma_data}`);
+caso("(g) comprador da 28, sáb 28 11h SP (depois do corte)", resumoC(escolherTurmaDoComprador(T3, ["2026-11-28"], em("2026-11-28T14:00:00Z"))), "turma:2026-11-28");
+caso("(g) comprador da 05, sáb 28 11h SP", resumoC(escolherTurmaDoComprador(T3, ["2026-12-05"], em("2026-11-28T14:00:00Z"))), "turma:2026-12-05");
+caso("(g) comprou 28 e 05, dom 29 -> 28", resumoC(escolherTurmaDoComprador(T3, ["2026-11-28", "2026-12-05"], em("2026-11-29T15:00:00Z"))), "turma:2026-11-28");
+caso("(g) comprou 28 e 05, seg 30 -> 05", resumoC(escolherTurmaDoComprador(T3, ["2026-12-05", "2026-11-28"], em("2026-11-30T12:00:00Z"))), "turma:2026-12-05");
+caso("(g) comprou 21 e 28, sex 27 -> 28", resumoC(escolherTurmaDoComprador(T3, ["2026-11-21", "2026-11-28"], em("2026-11-27T22:00:00Z"))), "turma:2026-11-28");
+caso("(g) só a 28, seg 30 (já terminou) -> encerrada 28, nunca a 05", resumoC(escolherTurmaDoComprador(T3, ["2026-11-28"], em("2026-11-30T12:00:00Z"))), "encerrada:2026-11-28");
+caso("(g) só a 28, fim exato 18:00Z -> ainda 28", resumoC(escolherTurmaDoComprador(T3, ["2026-11-28"], em("2026-11-29T18:00:00Z"))), "turma:2026-11-28");
+caso("(g) 28 desativada -> encerrada 28", resumoC(escolherTurmaDoComprador(T3.map((t) => (t.turma_data === "2026-11-28" ? { ...t, ativa: false } : t)), ["2026-11-28"], em("2026-11-28T14:00:00Z"))), "encerrada:2026-11-28");
+caso("(g) sem compra", resumoC(escolherTurmaDoComprador(T3, [], em("2026-11-28T14:00:00Z"))), "sem_compra");
+caso("(g) compra numa turma que não existe em imersao_turmas", resumoC(escolherTurmaDoComprador(T3, ["2026-10-10"], em("2026-11-28T14:00:00Z"))), "sem_compra");
+caso("(g) emailDoLink maiúsculo/espaço", emailDoLink("  Fulano@Gmail.com "), "fulano@gmail.com");
+caso("(g) emailDoLink + virou espaço", emailDoLink("fulano imersao@gmail.com"), "fulano+imersao@gmail.com");
+caso("(g) emailDoLink merge tag crua", String(emailDoLink("*|EMAIL|*")), "null");
+caso("(g) emailDoLink vazio", String(emailDoLink(null)), "null");
+caso("(g) emailDoLink sem @", String(emailDoLink("naoeumemail")), "null");
 
 console.log(`\n${ok} casos ok`);
