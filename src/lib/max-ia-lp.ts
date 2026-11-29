@@ -90,6 +90,8 @@ section{position:relative;padding:clamp(64px,10vw,110px) 0}
 .cta::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 0 rgba(37,211,102,.55);animation:pulso 2.4s infinite;z-index:-1}
 @keyframes pulso{0%{box-shadow:0 0 0 0 rgba(37,211,102,.5)}70%{box-shadow:0 0 0 18px rgba(37,211,102,0)}100%{box-shadow:0 0 0 0 rgba(37,211,102,0)}}
 .nota{font-size:.92rem;color:var(--muted);margin-top:14px}
+.gratis-selo{font-family:var(--label);font-weight:700;font-size:.86rem;letter-spacing:.06em;color:var(--teal);margin-top:12px}
+.dark .gratis-selo{color:var(--teal-light)}
 .dark .nota{color:rgba(255,255,255,.6)}
 
 /* revelação (como as etapas do deck) */
@@ -110,7 +112,7 @@ section{position:relative;padding:clamp(64px,10vw,110px) 0}
 /* hero */
 .hero{min-height:100vh;min-height:100svh;display:flex;align-items:center;padding:110px 0 70px;overflow:hidden}
 .hero .grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:56px;align-items:center}
-.hero h1{margin:22px 0 20px}
+.hero h1{margin:22px 0 20px;font-size:clamp(2.2rem,6vw,3.9rem);text-wrap:balance}
 .hero .lead{max-width:600px;margin-bottom:32px}
 .hero .chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
 .hero .chips span{font-family:var(--label);font-weight:600;font-size:.85rem;letter-spacing:.06em;color:rgba(255,255,255,.75);padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04)}
@@ -432,9 +434,9 @@ footer{background:var(--dark-2);color:#8a8a8a;text-align:center;padding:30px 20p
   <div class="wrap grid">
     <div class="txt">
       <span class="pill coral rv">Max, no seu WhatsApp</span>
-      <h1 class="rv" style="--d:.1s">A IA do anfitrião <span class="c">de Airbnb</span>.</h1>
+      <h1 class="rv" style="--d:.1s">Raio-x <span class="c">grátis</span> do seu anúncio de Airbnb, no&nbsp;WhatsApp.</h1>
       <p class="lead rv" style="--d:.2s">O Max lê o seu anúncio, te ajuda no preço e na resposta pro hóspede, e tira dúvida de Airbnb e Booking a qualquer hora. É só mandar mensagem, áudio ou print.</p>
-      <div class="rv" style="--d:.3s">${cta("Conhecer o Max")}</div>
+      <div class="rv" style="--d:.3s">${cta("Quero minha análise grátis")}<p class="gratis-selo">100% grátis · sem cartão · sem cadastro</p></div>
       <p class="nota rv" style="--d:.35s">Sem instalar nada e sem formulário: a conversa é no WhatsApp.</p>
       <div class="chips rv" style="--d:.45s"><span><b>✓</b> Fotos e título</span><span><b>✓</b> Preço e datas</span><span><b>✓</b> Hóspede e avaliação</span></div>
     </div>
@@ -493,7 +495,7 @@ footer{background:var(--dark-2);color:#8a8a8a;text-align:center;padding:30px 20p
 <section class="raio" id="raio">
   <div class="wrap">
     <span class="label rv">Comece pelo seu anúncio</span>
-    <h2 class="rv" style="--d:.1s;margin-top:10px">O raio-x do seu anúncio, <span class="c">em minutos</span>.</h2>
+    <h2 class="rv" style="--d:.1s;margin-top:10px">O raio-x do seu anúncio, <span class="c">grátis e em minutos</span>.</h2>
     <p class="lead rv" style="--d:.2s;max-width:700px;margin-top:16px">Você manda o link, o Max lê o anúncio inteiro e volta com o que mudar primeiro. São três frentes: anúncio, preço e experiência do hóspede.</p>
     <div class="grid">
       <div class="rv pop" style="--d:.15s">
@@ -638,7 +640,8 @@ footer{background:var(--dark-2);color:#8a8a8a;text-align:center;padding:30px 20p
         <li>Ajuda com preço, fotos, descrição e mensagens pro hóspede</li>
         <li>Dúvidas de Airbnb e Booking, a qualquer hora</li>
       </ul>
-      ${cta("Conhecer o Max")}
+      ${cta("Quero minha análise grátis")}
+      <p class="gratis-selo">100% grátis · sem cartão · sem cadastro</p>
     </div>
   </div>
 </section>
@@ -663,13 +666,13 @@ footer{background:var(--dark-2);color:#8a8a8a;text-align:center;padding:30px 20p
     <div class="av-final rv pop"><img src="/max/avatar.jpg" alt="Max"></div>
     <h2 class="rv" style="--d:.1s">Seu anúncio pode estar <span class="c">deixando dinheiro na mesa</span>.</h2>
     <p class="lead rv" style="--d:.2s">Manda um oi pro Max e descubra o que mudar primeiro.</p>
-    <div class="rv" style="--d:.3s">${cta("Conhecer o Max")}</div>
+    <div class="rv" style="--d:.3s">${cta("Quero minha análise grátis")}<p class="gratis-selo">100% grátis · sem cartão · sem cadastro</p></div>
   </div>
 </section>
 
 <footer>Max, a IA do anfitrião de Airbnb · Canal do Anfitrião</footer>
 
-<div class="barra" id="barra">${cta("Conhecer o Max")}</div>
+<div class="barra" id="barra">${cta("Quero minha análise grátis")}</div>
 
 <script>
 (function(){
