@@ -9,7 +9,7 @@
 import { PIXEL_PADRAO } from "@/lib/imersao-lp";
 
 // Número do Max e a primeira mensagem (o Max reconhece o pedido da análise).
-export const MAX_WHATSAPP = "5511911647699";
+export const MAX_WHATSAPP = "5511936195525";
 export const MAX_MENSAGEM = "Oi, Max! Vim pegar minha análise grátis 🎁";
 
 // A mensagem pronta muda conforme o utm_source do link (Fernando, 19/11:
