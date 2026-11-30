@@ -4,6 +4,7 @@ import {
   avaliarConta,
   avaliarNumero,
   historicoPorNumero,
+  leituraAtrasada,
   nomeLimite,
   nomePodeEnviar,
   nomeQualidade,
@@ -92,7 +93,7 @@ export async function SaudeNumerosWhatsApp({ hoje }: { hoje: string }) {
   const contas = s.contas.map((c) => ({ c, ...avaliarConta(c) }));
   let geral: Nivel = "verde";
   for (const x of [...numeros, ...contas]) geral = pior(geral, x.nivel);
-  const atrasada = s.atualizado_em ? Date.now() - new Date(s.atualizado_em).getTime() > 3 * 3600_000 : true;
+  const atrasada = leituraAtrasada(s.atualizado_em);
   if (atrasada) geral = pior(geral, "amarelo");
 
   const problemas = numeros.filter((x) => x.nivel !== "verde").length + contas.filter((x) => x.nivel !== "verde").length;

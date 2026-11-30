@@ -273,3 +273,8 @@ export function historicoPorNumero(h: HistoricoSaude[], dias: string[]): Map<str
   for (const [pid, porDia] of m) out.set(pid, dias.map((d) => porDia.get(d) ?? null));
   return out;
 }
+
+/** Leitura da Meta com mais de 3 h (o cron roda de hora em hora). */
+export function leituraAtrasada(iso: string | null): boolean {
+  return iso ? Date.now() - new Date(iso).getTime() > 3 * 3600_000 : true;
+}
