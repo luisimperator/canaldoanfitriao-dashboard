@@ -10,6 +10,10 @@ export interface GrupoDeTags {
   tags: number[];
   /** leads criados por dia (createdAt) */
   leads: Record<string, number>;
+  /** dos leads: pessoa nova na base (e-mail/telefone nunca vistos antes) */
+  novos: Record<string, number>;
+  /** dos leads: reentrada (já estava na base) ou contato repetido no WhatsApp */
+  reentradas: Record<string, number>;
   /** MQLs por dia (mqlAt) */
   mqls: Record<string, number>;
   /** leads criados por dia, por canal de origem (dia → canal → n) */
@@ -23,6 +27,9 @@ export interface PorTags {
   tags: string[];
   grupos: GrupoDeTags[];
 }
+
+/** o que o gráfico conta: todos os leads, só pessoas novas, só reentradas, ou MQLs */
+export type ModoContagem = "leads" | "novos" | "reentradas" | "mqls";
 
 export function tagsDoLead(l: Lead): string[] {
   const bruto = l.extra && typeof l.extra === "object" ? (l.extra as Record<string, unknown>).tags : null;
@@ -52,11 +59,13 @@ export function agruparPorTags(
     const chave = idx.join(",");
     let g = grupos.get(chave);
     if (!g) {
-      g = { tags: idx, leads: {}, mqls: {}, origem: {}, rastreados: {} };
+      g = { tags: idx, leads: {}, mqls: {}, novos: {}, reentradas: {}, origem: {}, rastreados: {} };
       grupos.set(chave, g);
     }
     if (l.createdAt) {
       g.leads[l.createdAt] = (g.leads[l.createdAt] ?? 0) + 1;
+      const tipo = l.jaConhecido ? g.reentradas : g.novos;
+      tipo[l.createdAt] = (tipo[l.createdAt] ?? 0) + 1;
       const { canal, rastreado } = origemDe(l);
       const dia = (g.origem[l.createdAt] ??= {});
       dia[canal] = (dia[canal] ?? 0) + 1;
@@ -81,7 +90,7 @@ function gruposQueEntram(porTags: PorTags, tiradas: ReadonlySet<string>): GrupoD
 
 export function somarPorDia(
   porTags: PorTags,
-  modo: "leads" | "mqls",
+  modo: ModoContagem,
   tiradas: ReadonlySet<string>
 ): Record<string, number> {
   const out: Record<string, number> = {};
@@ -120,7 +129,7 @@ export function somarOrigem(
 /** Quantos leads (ou MQLs) de cada tag caem entre `de` e `ate`. */
 export function contarTags(
   porTags: PorTags,
-  modo: "leads" | "mqls",
+  modo: ModoContagem,
   de: string,
   ate: string
 ): number[] {

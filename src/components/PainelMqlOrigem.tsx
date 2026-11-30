@@ -14,11 +14,19 @@ import { CoberturaOrigem } from "@/components/CoberturaOrigem";
 import { CHANNEL_COLOR, CHANNEL_ORDER } from "@/lib/channels";
 import { num } from "@/lib/format";
 import { gravar, useGuardado } from "@/lib/guardado";
-import { contarTags, somarOrigem, somarPorDia, type PorTags } from "@/lib/tag-groups";
+import { contarTags, somarOrigem, somarPorDia, type ModoContagem, type PorTags } from "@/lib/tag-groups";
 
 // Tags tiradas ficam salvas neste navegador (ex.: quem sempre olha sem a Black).
 const CHAVE_TAGS = "grafico-mql-tags-fora";
 const CHAVE_MODO = "grafico-mql-modo";
+// No modo Leads: todos, só pessoas novas na base ou só reentradas.
+const CHAVE_TIPO = "grafico-leads-tipo";
+type TipoLead = "todos" | "novos" | "reentradas";
+const TIPOS: readonly (readonly [TipoLead, string])[] = [
+  ["todos", "Todos"],
+  ["novos", "Pessoas novas"],
+  ["reentradas", "Reentradas"],
+];
 
 function br(d: string): string {
   return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}`;
@@ -59,10 +67,17 @@ export function PainelMqlOrigem({
   }, [tagsSalvas]);
   const mudarTiradas = (t: Set<string>) => gravar(CHAVE_TAGS, JSON.stringify([...t].sort()));
   const mudarModo = (m: "mqls" | "leads") => gravar(CHAVE_MODO, m);
+  const tipoSalvo = useGuardado(CHAVE_TIPO);
+  const tipo: TipoLead = tipoSalvo === "novos" || tipoSalvo === "reentradas" ? tipoSalvo : "todos";
+  const mudarTipo = (t: TipoLead) => gravar(CHAVE_TIPO, t);
+  // o que as barras contam
+  const conta: ModoContagem = modo === "mqls" ? "mqls" : tipo === "todos" ? "leads" : tipo;
 
-  const porDia = useMemo(() => somarPorDia(porTags, modo, tiradas), [porTags, modo, tiradas]);
-  const contagem = useMemo(() => contarTags(porTags, modo, de, ate), [porTags, modo, de, ate]);
-  const rotulo = modo === "mqls" ? "MQL" : "lead";
+  const porDia = useMemo(() => somarPorDia(porTags, conta, tiradas), [porTags, conta, tiradas]);
+  const contagem = useMemo(() => contarTags(porTags, conta, de, ate), [porTags, conta, de, ate]);
+  const rotulo =
+    conta === "mqls" ? "MQL" : conta === "novos" ? "pessoa nova" : conta === "reentradas" ? "reentrada" : "lead";
+  const rotuloPlural = conta === "novos" ? "pessoas novas" : undefined;
 
   // A origem segue a mesma janela e as mesmas tags tiradas do gráfico.
   const origem = useMemo(() => {
@@ -85,6 +100,7 @@ export function PainelMqlOrigem({
           janela={janela}
           onJanela={setJanela}
           rotulo={rotulo}
+          rotuloPlural={rotuloPlural}
           controles={
             <>
               <div className="inline-flex rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-surface p-0.5">
@@ -109,6 +125,25 @@ export function PainelMqlOrigem({
                   </button>
                 ))}
               </div>
+              {modo === "leads" && (
+                <div className="inline-flex rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-surface p-0.5">
+                  {TIPOS.map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => mudarTipo(k)}
+                      aria-pressed={tipo === k}
+                      className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        tipo === k
+                          ? "bg-slate-900 dark:bg-zinc-100 dark:text-zinc-900 text-white"
+                          : "text-slate-500 dark:text-zinc-400 hover:text-slate-800"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <FiltroTags tags={porTags.tags} contagem={contagem} tiradas={tiradas} onChange={mudarTiradas} />
             </>
           }
@@ -117,7 +152,10 @@ export function PainelMqlOrigem({
           legendaMql
         ) : (
           <p className="text-xs text-slate-400 dark:text-zinc-500 mt-2">
-            Leads = contatos que entraram, contados no dia em que entraram.
+            Leads = contatos que entraram, contados no dia em que entraram.{" "}
+            <b>Pessoas novas</b> = e-mail e telefone nunca vistos antes em nenhuma fonte (lead antigo,
+            compra Eduzz/TMB, imersão, grupo). <b>Reentradas</b> = quem já estava na base e voltou, inclusive o
+            contato novo que o WhatsApp cria pra mesma pessoa (fundido no lead dela pelo telefone).
           </p>
         )}
         {tiradas.size > 0 && (

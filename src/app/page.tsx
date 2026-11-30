@@ -160,7 +160,12 @@ export default async function VisaoGeralPage({
   // tira tags no cliente.
   // A origem (canal das UTMs) vai junto, para a origem dos leads seguir a mesma
   // janela e as mesmas tags tiradas do gráfico.
-  const porTags = agruparPorTags(data.leads, (l) => ({ canal: canalDoLead(l), rastreado: hasUtm(l) }));
+  // Os contatos repetidos (fundidos pelo telefone) entram só aqui, como
+  // reentrada: o total de Leads segue contando cada contato que entrou.
+  const porTags = agruparPorTags([...data.leads, ...(data.leadsFundidos ?? [])], (l) => ({
+    canal: canalDoLead(l),
+    rastreado: hasUtm(l),
+  }));
   // Faturamento gerado pelo time (vendas pagas com vendedor), por dia — a
   // sobreposição opcional do gráfico de MQLs.
   const fatTimePorDia: Record<string, number> = {};

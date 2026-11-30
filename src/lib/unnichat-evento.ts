@@ -234,6 +234,20 @@ export async function processarEventoUnnichat(
   // mesmo — o histórico nunca deve se perder.
   if (writeErr && !opts.ultimaTentativa) return { ok: false, erro: writeErr };
 
+  // O WhatsApp cria um contato NOVO no Unnichat a cada template que sai pra um
+  // número sem conversa aberta (imersão, campanha de ex-alunos), quase sempre
+  // sem e-mail. Se o telefone já é de alguém da base, a linha nova vira
+  // duplicata dele (leads.merged_into, 0163): não conta como pessoa nova e as
+  // tags vão pra principal. Duplicata que recebe evento novo reabsorve as tags.
+  // Tolerante a falha: o cron de 15 min refaz o que ficar pra trás.
+  if (!writeErr && eventKey === contactId) {
+    try {
+      await supabase.rpc("fundir_contato_por_fone", { p_unnichat_id: contactId });
+    } catch {
+      /* fica pro cron */
+    }
+  }
+
   // 2) HISTÓRICO IMUTÁVEL: uma linha por evento, com o payload bruto completo.
   // É isso que permite medir conversão entre etapas e tempo-de-etapa.
   const eventAt = body.event_date

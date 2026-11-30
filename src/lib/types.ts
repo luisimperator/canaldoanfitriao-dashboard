@@ -44,6 +44,12 @@ export interface Lead {
    * lead-gigantes / lead-quente / lead-muito-quente / lead-frio (histórico do CRM)
    */
   mqlAt?: string | null;
+  /**
+   * o e-mail ou o telefone já tinha aparecido na base antes do dia em que o
+   * lead entrou (lead antigo, compra Eduzz/TMB, imersão, grupo...) ou a linha é
+   * um contato repetido de quem já é lead (leads.merged_into). undefined = pessoa nova.
+   */
+  jaConhecido?: boolean;
 }
 
 export interface LeadUtm {
@@ -100,7 +106,13 @@ export interface FinTransaction {
 
 export interface DashboardData {
   sellers: Seller[];
+  /** uma linha por pessoa (sem as duplicatas fundidas pelo telefone) */
   leads: Lead[];
+  /**
+   * contatos repetidos (leads.merged_into): não são pessoa nova, só entram no
+   * gráfico de Leads como reentrada, com as tags da pessoa
+   */
+  leadsFundidos?: Lead[];
   sales: Sale[];
   adSpend: AdSpend[];
   finCategories: FinCategory[];

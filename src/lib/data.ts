@@ -160,15 +160,30 @@ async function utmDaImersao(supabase: ReturnType<typeof getSupabase>) {
   return { porEmail, porFone };
 }
 
+// Leads (linhas ativas) cujo e-mail ou telefone já estava na base antes do dia
+// em que entraram: outro lead, compra Eduzz/TMB, imersão, assinatura, grupo,
+// campanha (função leads_ja_conhecidos, 0163). Sem a função o painel segue e
+// todo mundo conta como pessoa nova.
+async function leadsJaConhecidos(supabase: ReturnType<typeof getSupabase>): Promise<Set<string>> {
+  const out = new Set<string>();
+  try {
+    const { data, error } = await supabase.rpc("leads_ja_conhecidos_ids");
+    if (!error && Array.isArray(data)) for (const id of data) out.add(String(id));
+  } catch {
+    /* sem a separação, o gráfico mostra só o total */
+  }
+  return out;
+}
+
 async function fetchDashboardFromSupabase(): Promise<DashboardData> {
   const supabase = getSupabase();
-  const [sellers, leads, sales, adSpend, finCategories, finTransactions, imersao] =
+  const [sellers, leadsTodos, sales, adSpend, finCategories, finTransactions, imersao, conhecidos] =
     await Promise.all([
       selectAll(supabase, "sellers", "id, name, is_active"),
       selectAll(
         supabase,
         "leads",
-        "id, created_at, source, status, seller_id, pipeline_stage, name, phone, email, mailchimp_id, unnichat_id, extra, mql_at"
+        "id, created_at, source, status, seller_id, pipeline_stage, name, phone, email, mailchimp_id, unnichat_id, extra, mql_at, merged_into"
       ),
       selectAll(supabase, "sales", "id, sale_date, amount, seller_id, product, status, utm"),
       selectAll(supabase, "ad_spend", "date, platform, amount", "date"),
@@ -179,7 +194,20 @@ async function fetchDashboardFromSupabase(): Promise<DashboardData> {
         "id, transaction_date, amount, direction, description, counterparty, category_id"
       ),
       utmDaImersao(supabase),
+      leadsJaConhecidos(supabase),
     ]);
+
+  // Duplicata pelo telefone (0163): a linha fica no banco apontando pra
+  // principal, mas não é pessoa. Sai da lista de leads (KPIs, CAC, funil) e só
+  // entra no gráfico de Leads como reentrada. No filtro de tags cada contato
+  // vale pelas tags DELE (como antes da fusão), pra tirar uma tag não sumir com
+  // o contato repetido de quem tem aquela tag no lead principal.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const leads = leadsTodos.filter((r: any) => !r.merged_into);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const fundidos = leadsTodos.filter((r: any) => r.merged_into);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const porId = new Map<string, any>(leads.map((r: any) => [r.id, r]));
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const utmDoLead = (r: any): LeadUtm | null => {
@@ -200,7 +228,8 @@ async function fetchDashboardFromSupabase(): Promise<DashboardData> {
       (r): Seller => ({ id: r.id, name: r.name, isActive: r.is_active })
     ),
     leads: leads.map(
-      (r): Lead => ({
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (r: any): Lead => ({
         id: r.id,
         createdAt: String(r.created_at).slice(0, 10),
         source: r.source,
@@ -214,7 +243,28 @@ async function fetchDashboardFromSupabase(): Promise<DashboardData> {
         // undefined (e não false) pra não pesar no cache dos ~50 mil leads
         soWhatsapp: !r.mailchimp_id && r.unnichat_id ? true : undefined,
         mqlAt: r.mql_at ? spDay(String(r.mql_at)) : null,
+        jaConhecido: conhecidos.has(r.id) ? true : undefined,
       })
+    ),
+    // Só o que o gráfico de Leads usa: dia em que o contato repetido entrou,
+    // as tags dele e a origem da pessoa (principal). MQL fica com a principal.
+    leadsFundidos: fundidos.map(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (r: any): Lead => {
+        const p = porId.get(r.merged_into) ?? r;
+        return {
+          id: r.id,
+          createdAt: String(r.created_at).slice(0, 10),
+          source: p.source,
+          status: r.status,
+          sellerId: r.seller_id,
+          extra: { tags: r.extra && Array.isArray(r.extra.tags) ? r.extra.tags : [] },
+          utm: utmDoLead(p),
+          soWhatsapp: !p.mailchimp_id && p.unnichat_id ? true : undefined,
+          mqlAt: null,
+          jaConhecido: true,
+        };
+      }
     ),
     sales: sales.map(
       (r): Sale => ({
@@ -258,7 +308,7 @@ async function fetchDashboardFromSupabase(): Promise<DashboardData> {
 // 5 minutos não atrasa nada e transforma a navegação em instantânea.
 const getCachedDashboardData = unstable_cache(
   fetchDashboardFromSupabase,
-  ["dashboard-data-v2"],
+  ["dashboard-data-v3"],
   { revalidate: 300, tags: ["dashboard"] }
 );
 
