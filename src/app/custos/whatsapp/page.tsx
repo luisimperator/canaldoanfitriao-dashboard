@@ -3,6 +3,7 @@ import { Card, KpiCard, PageHeader } from "@/components/ui";
 import { AlertasIntegracao } from "@/components/AlertasIntegracao";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { GastoPorDiaChart } from "@/components/CustosWhatsApp";
+import { SaudeNumerosWhatsApp } from "@/components/SaudeNumerosWhatsApp";
 import {
   CATEGORIAS,
   brl2,
@@ -110,6 +111,8 @@ export default async function CustoWhatsAppPage({
       />
 
       <AlertasIntegracao chaves={["whatsapp_custos"]} />
+
+      <SaudeNumerosWhatsApp hoje={hoje} />
 
       <div className="mb-4 flex items-center justify-between gap-3">
         <span className="text-xs text-ink-2">Período</span>
