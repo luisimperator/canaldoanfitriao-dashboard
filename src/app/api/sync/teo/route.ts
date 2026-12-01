@@ -2282,6 +2282,203 @@ async function acompanhar(
 // conta: disparo em massa (ex.: a Black) também sai sem origem. Nota interna
 // também não.
 const TIPOS_DO_VENDEDOR = new Set(["message", "audio", "image", "document", "video"]);
+// ---------- notas da equipe (painel, WhatsApp do Téo) ----------
+
+// Nota pro Téo (Fernando, 30/11 23h41; migração 0168): quem está logado no
+// painel deixa uma nota numa conversa. O lead nunca vê a nota.
+//  - agir: nesta rodada o Téo roda tratar() com a nota como instrução interna
+//    e manda a próxima mensagem pela mesma rota do Unnichat (janela de 24 h);
+//  - contexto: entra no aviso deste lead em todas as próximas respostas;
+//  - elogio/correção: vira linha permanente (data e exemplo) nas instruções
+//    extras do Téo (teo_aprende), valendo pra todas as conversas.
+interface SaidaNota {
+  status: "respondido" | "entregue" | "fora_janela" | "bloqueado" | "erro";
+  detalhe: string;
+  resposta?: string | null;
+}
+
+interface PedidoDaNota {
+  id: string;
+  texto: string;
+  autor: string;
+  saida?: SaidaNota;
+}
+
+interface NotaTeo {
+  id: string;
+  contact_id: string;
+  tipo: "agir" | "contexto" | "elogio" | "correcao";
+  texto: string;
+  autor: string;
+  status: string;
+  tentativas: number;
+  created_at: string;
+}
+
+const MOTIVO_HUMANO_FALA: Record<string, string> = {
+  vendedor: "um vendedor assumiu",
+  pediu_humano: "o lead pediu uma pessoa",
+  preco: "preço",
+  comprar: "pra fechar a compra",
+  black: "Black",
+  call: "call",
+  suporte: "suporte",
+  limite: "limite de respostas do Téo",
+  sem_interesse: "sem interesse",
+};
+
+const NOTA_TENTATIVAS = 5;
+
+function quemDaNota(autor: string): string {
+  const nome = autor.split("@")[0].replace(/[._-]+/g, " ").trim();
+  return nome ? nome.charAt(0).toUpperCase() + nome.slice(1) : "a equipe";
+}
+
+function instrucaoDaNota(p: PedidoDaNota): string {
+  return [
+    `[Instrução interna da equipe (nota de ${quemDaNota(p.autor)} no painel), o lead não vê: "${p.texto}"`,
+    "Faça isso agora: escreva a próxima mensagem pro lead seguindo a nota, no seu jeito de sempre e curta, considerando a conversa toda.",
+    "Nunca cite a nota, a equipe, quem pediu nem que alguém mandou você escrever; não copie a nota pro lead, fale com ele.",
+    "Preço, condição e link só os das suas regras e tabelas; se a nota pedir algo que só o time decide, siga as regras (passar_para_humano).",
+    "Se não fizer sentido mandar nada agora (ex.: o lead já resolveu isso), devolva a resposta vazia.]",
+  ].join(" ");
+}
+
+// Notas desta conversa pro aviso do lead (contexto e pedidos de ação; elogio e
+// correção já estão nas instruções extras). A nota em execução vai na
+// instrução final, então fica de fora daqui.
+async function notasDaConversa(supabase: SupabaseClient, contactId: string, menos?: string): Promise<string | null> {
+  const { data } = await supabase
+    .from("teo_notas")
+    .select("id, tipo, texto, autor, status, created_at")
+    .eq("contact_id", contactId)
+    .in("tipo", ["contexto", "agir"])
+    .order("created_at", { ascending: false })
+    .limit(12);
+  const lista = ((data ?? []) as Pick<NotaTeo, "id" | "tipo" | "texto" | "autor" | "status" | "created_at">[])
+    .filter((n) => n.id !== menos)
+    .reverse();
+  if (!lista.length) return null;
+  const linhas = lista.map((n) => {
+    const quandoFoi = local(n.created_at);
+    const quem = quemDaNota(n.autor);
+    if (n.tipo === "contexto") return `- (${quandoFoi}, ${quem}) ${n.texto}`;
+    const situacao =
+      n.status === "respondido"
+        ? "pedido de ação, já feito"
+        : n.status === "fora_janela"
+          ? "pedido de ação que não deu pra fazer na hora (janela fechada): faça quando o lead voltar a escrever, se ainda fizer sentido"
+          : n.status === "pendente" || n.status === "processando"
+            ? "pedido de ação, ainda pendente"
+            : "pedido de ação";
+    return `- (${quandoFoi}, ${quem}, ${situacao}) ${n.texto}`;
+  });
+  return `# Notas da equipe sobre esta conversa (internas: o lead nunca vê; siga sem citar a nota nem a equipe)\n${linhas.join("\n")}`;
+}
+
+async function marcarNota(supabase: SupabaseClient, id: string, campos: Record<string, unknown>): Promise<void> {
+  await supabase
+    .from("teo_notas")
+    .update({ ...campos, atualizado_em: new Date().toISOString() })
+    .eq("id", id);
+}
+
+// Exemplo pro aprendizado: a última mensagem do Téo nesta conversa antes da nota.
+async function exemploDaConversa(supabase: SupabaseClient, n: NotaTeo): Promise<string> {
+  const msgs = await historico(supabase, n.contact_id).catch(() => [] as MsgUnnichat[]);
+  const antes = msgs.filter((m) => new Date(m.date).getTime() <= new Date(n.created_at).getTime());
+  const doTeo = [...antes].reverse().find((m) => m.senderBy === "user" && m.origin === "unniApi" && (m.message ?? "").trim());
+  const doLead = [...antes].reverse().find((m) => m.senderBy === "contact" && (m.message ?? "").trim());
+  const corta = (t: string) => {
+    const x = t.replace(/\s+/g, " ").trim();
+    return x.length > 220 ? `${x.slice(0, 220)}…` : x;
+  };
+  const partes = [
+    doLead ? `o lead disse "${corta(doLead.message!)}"` : null,
+    doTeo ? `o Téo respondeu "${corta(doTeo.message!)}"` : null,
+  ].filter(Boolean);
+  return partes.length ? partes.join("; ") : "sem mensagem do Téo antes da nota";
+}
+
+async function cuidarDasNotas(supabase: SupabaseClient, cfg: Config): Promise<string[]> {
+  const travadaAntes = new Date(Date.now() - 10 * 60_000).toISOString();
+  const { data, error } = await supabase
+    .from("teo_notas")
+    .select("id, contact_id, tipo, texto, autor, status, tentativas, created_at")
+    .or(`status.eq.pendente,and(status.eq.processando,atualizado_em.lt.${travadaAntes})`)
+    .order("created_at", { ascending: true })
+    .limit(10);
+  if (error) throw new Error(error.message);
+  const feitas: string[] = [];
+  for (const n of (data ?? []) as NotaTeo[]) {
+    const agora = new Date().toISOString();
+    if (n.tipo === "contexto") {
+      await marcarNota(supabase, n.id, {
+        status: "entregue",
+        entregue_em: agora,
+        detalhe: "o Téo usa nas próximas respostas desta conversa",
+      });
+      feitas.push(`contexto ${n.id.slice(0, 8)}`);
+      continue;
+    }
+    if (n.tipo === "elogio" || n.tipo === "correcao") {
+      // Processando antes de gravar a regra: se cair no meio, não duplica a linha.
+      if (n.status === "processando") {
+        await marcarNota(supabase, n.id, { status: "erro", detalhe: "caiu no meio; confira as instruções do Téo antes de mandar de novo" });
+        continue;
+      }
+      await marcarNota(supabase, n.id, { status: "processando", tentativas: n.tentativas + 1 });
+      const { data: conv } = await supabase.from("teo_conversas").select("nome").eq("contact_id", n.contact_id).maybeSingle();
+      const exemplo = await exemploDaConversa(supabase, n);
+      const dia = new Date(n.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+      const linha = `- (${n.tipo === "elogio" ? "Elogio" : "Correção"}, ${dia}, ${quemDaNota(n.autor)}, conversa com ${primeiroNome((conv as { nome: string | null } | null)?.nome ?? null)}) ${n.texto.replace(/\s+/g, " ").trim()} ${n.tipo === "elogio" ? "Repita isso." : "Não repita o erro."} Exemplo: ${exemplo}.`;
+      const { error: e2 } = await supabase.rpc("teo_aprende", { p_linha: linha });
+      await marcarNota(
+        supabase,
+        n.id,
+        e2
+          ? { status: "erro", detalhe: `não gravou nas regras do Téo: ${e2.message}`.slice(0, 300) }
+          : { status: "entregue", entregue_em: agora, detalhe: "virou regra permanente do Téo (vale em todas as conversas)" }
+      );
+      if (!e2) await log(supabase, "aprendizado da nota", { contact_id: n.contact_id, tipo: n.tipo, linha });
+      feitas.push(`${n.tipo} ${n.id.slice(0, 8)}`);
+      continue;
+    }
+    // agir
+    const { data: conv } = await supabase.from("teo_conversas").select(CAMPOS_CONVERSA).eq("contact_id", n.contact_id).maybeSingle();
+    if (!conv) {
+      await marcarNota(supabase, n.id, { status: "bloqueado", detalhe: "essa conversa não está mais com o Téo" });
+      continue;
+    }
+    await marcarNota(supabase, n.id, { status: "processando", tentativas: n.tentativas + 1, detalhe: "o Téo está lendo a conversa" });
+    const pedido: PedidoDaNota = { id: n.id, texto: n.texto, autor: n.autor };
+    const r = await tratar(supabase, conv as unknown as Conversa, cfg, pedido);
+    const s = pedido.saida;
+    if (!s) {
+      // Conversa travada por outra rodada (ou saída sem status): tenta na próxima.
+      const desiste = n.tentativas + 1 >= NOTA_TENTATIVAS;
+      await marcarNota(
+        supabase,
+        n.id,
+        desiste
+          ? { status: "erro", detalhe: `o Téo não conseguiu pegar a conversa (${r}) em ${NOTA_TENTATIVAS} tentativas` }
+          : { status: "pendente", detalhe: `tenta de novo na próxima rodada (${r})` }
+      );
+    } else {
+      await marcarNota(supabase, n.id, {
+        status: s.status,
+        detalhe: s.detalhe.slice(0, 500),
+        ...(s.resposta !== undefined ? { resposta: s.resposta } : {}),
+        ...(s.status === "respondido" || s.status === "entregue" ? { entregue_em: new Date().toISOString() } : {}),
+        ...(s.status === "respondido" ? { respondido_em: new Date().toISOString() } : {}),
+      });
+    }
+    await log(supabase, "nota agir", { contact_id: n.contact_id, nota: n.id, resultado: r, status: s?.status ?? null });
+    feitas.push(`agir ${n.id.slice(0, 8)}: ${r}`);
+  }
+  return feitas;
+}
+
 function ehDoVendedor(m: MsgUnnichat): boolean {
   return m.senderBy === "user" && !m.origin && TIPOS_DO_VENDEDOR.has(m.type);
 }
@@ -2290,9 +2487,15 @@ function primeiroNome(nome: string | null): string {
   return (nome ?? "").trim().split(/\s+/)[0] || "tudo bem";
 }
 
-async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promise<string> {
+async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido?: PedidoDaNota): Promise<string> {
   const pegou = await supabase.rpc("teo_lock", { p_contact: c.contact_id, p_segundos: 180 });
   if (!pegou.data) return "travada";
+  // Nota "Agir agora" (pedido): cada saída sem resposta diz no status da nota
+  // por que o Téo não agiu, em vez de falhar calado.
+  const barra = (status: SaidaNota["status"], detalhe: string, retorno: string): string => {
+    if (pedido) pedido.saida = { status, detalhe };
+    return retorno;
+  };
   try {
     // A fila é lida no começo da rodada. Quando duas rodadas se sobrepõem (às
     // 8h, com muitos acompanhamentos, uma rodada passa de 1 min), a segunda
@@ -2305,8 +2508,16 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promi
       .maybeSingle();
     if (!atual) return "sumiu";
     const fresca = atual as unknown as Conversa & { ativo: boolean; proxima_checagem: string | null };
-    if (!fresca.ativo || !["novo", "em_conversa", "encerrado"].includes(fresca.estado)) return "mudou de estado";
-    if (fresca.proxima_checagem && new Date(fresca.proxima_checagem).getTime() > Date.now()) return "já tratada";
+    if (pedido && !fresca.ativo) return barra("bloqueado", "o Téo está desligado nesta conversa", "nota: Téo desligado aqui");
+    if (pedido && fresca.estado === "humano")
+      return barra(
+        "bloqueado",
+        `a conversa está com o time${fresca.motivo_humano ? ` (${MOTIVO_HUMANO_FALA[fresca.motivo_humano] ?? fresca.motivo_humano})` : ""}${fresca.black_vendedor ? `, com ${primeiroNome(fresca.black_vendedor)}` : ""}: o Téo não responde por cima do vendedor`,
+        "nota: conversa com o time"
+      );
+    if (!fresca.ativo || !["novo", "em_conversa", "encerrado"].includes(fresca.estado))
+      return barra("bloqueado", `a conversa não está com o Téo (estado: ${fresca.estado})`, "mudou de estado");
+    if (!pedido && fresca.proxima_checagem && new Date(fresca.proxima_checagem).getTime() > Date.now()) return "já tratada";
     c = fresca;
     // Comprador da Imersão: o Téo não conversa nem marca call até a turma
     // acontecer (migração 0151). Depois, se ele escrever, a entrada reabre.
@@ -2320,7 +2531,11 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promi
         await log(supabase, "comprador da Imersão: o Téo sai", { contact_id: c.contact_id, nome: c.nome, turma: turmaImersao });
       }
       await adiar(supabase, c.contact_id, 24 * 3600_000);
-      return "comprador da Imersão";
+      return barra(
+        "bloqueado",
+        `comprou a Imersão: o Téo não fala com ele até a turma (${turmaImersao.slice(8, 10)}/${turmaImersao.slice(5, 7)})`,
+        "comprador da Imersão"
+      );
     }
     const msgs: MsgUnnichat[] = await historico(supabase, c.contact_id);
     const reais = msgs.filter((m) => m.senderBy !== "platform");
@@ -2353,10 +2568,14 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promi
         .update({ estado: "humano", motivo_humano: "vendedor", atualizado_em: new Date().toISOString() })
         .eq("contact_id", c.contact_id);
       await log(supabase, "vendedor assumiu", { contact_id: c.contact_id, nome: c.nome });
-      return "vendedor assumiu";
+      return barra(
+        "bloqueado",
+        "um vendedor escreveu na conversa (no Unnichat) depois do Téo: ela passou pro time e o Téo não responde por cima",
+        "vendedor assumiu"
+      );
     }
     const telefone = c.telefone;
-    if (!telefone) return "sem telefone";
+    if (!telefone) return barra("erro", "a conversa não tem telefone no Téo", "sem telefone");
 
     let abrir = false;
     let retomar: string | undefined;
@@ -2388,7 +2607,7 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promi
     const cupomEsperando = Boolean(cupom && !cupom.respondida_em) && Date.now() < cupomEm;
     const cupomChegou = Boolean(cupom && !cupom.respondida_em) && !cupomEsperando;
     let cupomAgora = false;
-    if (c.estado === "encerrado") {
+    if (!pedido && c.estado === "encerrado") {
       // Encerrado por falta de resposta ou porque a pessoa recusou: só volta se
       // ela escrever de novo.
       const voltou = ultima?.senderBy === "contact" && ultima.id !== c.ultima_msg_tratada;
@@ -2401,7 +2620,21 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promi
         return "encerrado";
       }
     }
-    if (c.estado === "novo") {
+    if (pedido) {
+      // Nota "Agir agora": o Téo fala agora, seguindo a nota. Texto livre só
+      // com a janela de 24 h da API aberta (última mensagem do lead).
+      if (!janelaAberta) {
+        const desde = ultimaDoLead
+          ? `a última mensagem do lead foi ${quando(ultimaDoLead.date)}`
+          : "o lead ainda não escreveu nesta conversa";
+        return barra(
+          "fora_janela",
+          `${desde}; a API do WhatsApp só deixa mandar texto livre até 24 h depois. A nota fica como contexto: quando o lead escrever, o Téo segue ela`,
+          "nota: janela fechada"
+        );
+      }
+      retomar = instrucaoDaNota(pedido);
+    } else if (c.estado === "novo") {
       if (!janelaAberta) {
         if (c.template_em) return "aguardando resposta do template";
         // Acabou de entrar. Se a automação do Unnichat mandou a boas-vindas
@@ -2709,6 +2942,7 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promi
           upgrade?.recente ? avisoCompraRecente(upgrade.recente, utmDoLead(especialista)) : null,
           disparo && blackAtiva(cfg) && !jaComprouBlack ? avisoDisparo(disparo, vendaTeo) : null,
           cupom ? avisoCupom(cupom, !cupomEsperando) : null,
+          await notasDaConversa(supabase, c.contact_id, pedido?.id).catch(() => null),
         ]
           .filter(Boolean)
           .join("\n\n") || null,
@@ -2761,7 +2995,7 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promi
     // agradeceu depois de pagar), ou só quer passar de volta: devolve em
     // silêncio pro vendedor. Sem isso, a conversa ficava em loop: o Téo
     // pulava o acompanhamento a cada minuto ou passava e retomava a cada 10.
-    if (primeiraAposRetomada && res.mensagens.length === 0) {
+    if (!pedido && primeiraAposRetomada && res.mensagens.length === 0) {
       const v = (cfg.vendedores ?? []).find((x) => x.nome === c.black_vendedor);
       await supabase
         .from("teo_conversas")
@@ -2785,9 +3019,23 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promi
       return "devolveu ao vendedor";
     }
 
+    const enviadas: string[] = [];
     for (const [i, texto] of res.mensagens.entries()) {
       if (i > 0) await new Promise((r) => setTimeout(r, 1500));
-      await enviarTexto(supabase, telefone, texto);
+      try {
+        await enviarTexto(supabase, telefone, texto);
+      } catch (e) {
+        // Nota: o que o Unnichat recusou vai pro status (com o que já saiu).
+        if (pedido) {
+          pedido.saida = {
+            status: "erro",
+            detalhe: `o Unnichat recusou o envio${enviadas.length ? ` depois de ${enviadas.length} mensagem(ns)` : ""}: ${(e instanceof Error ? e.message : String(e)).slice(0, 220)}`,
+            resposta: enviadas.join("\n\n") || null,
+          };
+        }
+        throw e;
+      }
+      enviadas.push(texto);
     }
 
     const respostas = c.respostas + 1;
@@ -2804,7 +3052,8 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promi
     const vaiProTime = ficaComTeo ? null : humano;
     // Acompanhamento com [ENCERRAR]: a pessoa recusou ou pediu pra não ser
     // chamada. Fecha a conversa pra não sair o modelo da próxima etapa.
-    const recusou = Boolean(retomar) && !cupomAgora && !humano && res.mensagens.length === 0 && Boolean(res.encerrar);
+    const recusou =
+      Boolean(retomar) && !pedido && !cupomAgora && !humano && res.mensagens.length === 0 && Boolean(res.encerrar);
     // Cupom: a resposta da "equipe" chegou nesta rodada (o Téo usou ou guardou);
     // ainda esperando, a próxima checagem é quando ela chega.
     const cupomAgoraPedido = c.cupom_pendente && !c.cupom_pendente.respondida_em ? c.cupom_pendente : null;
@@ -2829,7 +3078,7 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promi
         ...(cupomRespondido ? { cupom_pendente: cupomRespondido } : {}),
         // Acompanhamento conta a etapa; resposta a quem escreveu zera o silêncio.
         // A volta com o cupom não é acompanhamento: não mexe na contagem.
-        ...(cupomAgora
+        ...(cupomAgora || pedido
           ? {}
           : retomar
             ? { followup_etapa: (c.followup_etapa ?? 0) + 1, followup_em: new Date().toISOString() }
@@ -2854,7 +3103,20 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promi
     } else if (res.ficha) {
       await anotar(supabase, c.contact_id, `🤖 Ficha do Téo: ${res.ficha}`);
     }
-    const nota = humano
+    if (pedido) {
+      const passou = humano ? `; passou pro time (${humano.motivo})${ficaComTeo ? ", fim de semana: segue com o Téo" : ""}` : "";
+      pedido.saida = res.mensagens.length
+        ? { status: "respondido", detalhe: `mandou ${res.mensagens.length} mensagem(ns) pelo Unnichat${passou}`, resposta: res.mensagens.join("\n\n") }
+        : {
+            status: "entregue",
+            detalhe: `o Téo leu a nota e achou melhor não mandar nada agora${passou}. Ela fica como contexto nas próximas respostas`,
+          };
+    }
+    const nota = pedido
+      ? res.mensagens.length
+        ? "agiu pela nota da equipe"
+        : "nota da equipe: não mandou nada"
+      : humano
       ? "passou pro time"
       : abrir
         ? "abriu conversa"
@@ -2886,6 +3148,7 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config): Promi
       .update({ erro: msg.slice(0, 500), atualizado_em: new Date().toISOString() })
       .eq("contact_id", c.contact_id);
     await log(supabase, "erro", { contact_id: c.contact_id, nome: c.nome, erro: msg.slice(0, 500) });
+    if (pedido && !pedido.saida) pedido.saida = { status: "erro", detalhe: msg.slice(0, 300) };
     return "erro";
   } finally {
     await supabase.rpc("teo_unlock", { p_contact: c.contact_id });
@@ -3642,6 +3905,12 @@ async function rodar() {
   const black = await cuidarDaBlack(supabase, cfg as Config).catch(() => [] as string[]);
   const inscritos = await autoInscrever(supabase, cfg as Config);
   const tags = await marcarTag(supabase, cfg as Config);
+  // Notas da equipe (WhatsApp do Téo no painel) antes da fila: "Agir agora"
+  // roda já nesta rodada.
+  const notas = await cuidarDasNotas(supabase, cfg as Config).catch(async (e) => {
+    await log(supabase, "erro", { erro: `notas: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) });
+    return [] as string[];
+  });
 
   const campos = CAMPOS_CONVERSA;
   // Só as conversas cuja próxima checagem já chegou (as paradas são lidas
@@ -3671,7 +3940,7 @@ async function rodar() {
   }
   await Promise.all(Array.from({ length: PARALELO }, () => pista()));
 
-  return NextResponse.json({ ok: true, calls, black, inscritos, tags, resultado, ms: Date.now() - inicio });
+  return NextResponse.json({ ok: true, calls, black, inscritos, tags, notas, resultado, ms: Date.now() - inicio });
 }
 
 // GET: cron da Vercel (vercel.json). POST: disparo manual, já logado.

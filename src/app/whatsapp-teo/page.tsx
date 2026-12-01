@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default function WhatsappTeoPage() {
   return (
     <div>
-      <PageHeader title="WhatsApp do Téo" subtitle="As conversas do Téo, ao vivo" />
+      <PageHeader title="WhatsApp do Téo" subtitle="As conversas do Téo, ao vivo · nota interna pro Téo em cada conversa" />
       <TeoWhatsApp />
     </div>
   );

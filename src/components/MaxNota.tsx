@@ -2,18 +2,25 @@
 
 import { useState } from "react";
 
-// Nota pro Max (WhatsApp do Max): balão amarelo interno na conversa e a caixa
-// pra escrever. O cliente nunca vê nada disto; quem entrega a nota pro Max é a
-// ponte do número novo na VPS dele.
+// Nota pro agente (WhatsApp do Max e WhatsApp do Téo): balão amarelo interno
+// na conversa e a caixa pra escrever. O cliente nunca vê nada disto. Quem
+// entrega a nota pro Max é a ponte do número novo na VPS dele (max_notas); pro
+// Téo, o próprio sync do Téo no painel (teo_notas).
 
 export type TipoNota = "agir" | "contexto" | "elogio" | "correcao";
+export type Agente = "max" | "teo";
+
+const AGENTES: Record<Agente, { nome: string; rota: string }> = {
+  max: { nome: "Max", rota: "/api/max/notas" },
+  teo: { nome: "Téo", rota: "/api/teo/notas" },
+};
 
 export interface Nota {
   id: string;
   tipo: TipoNota;
   texto: string;
   autor: string;
-  status: "pendente" | "processando" | "entregue" | "respondido" | "fora_janela" | "erro";
+  status: "pendente" | "processando" | "entregue" | "respondido" | "fora_janela" | "bloqueado" | "erro";
   detalhe: string | null;
   resposta: string | null;
   created_at: string;
@@ -21,7 +28,9 @@ export interface Nota {
   respondido_em: string | null;
 }
 
-export const TIPOS_NOTA: Record<TipoNota, { rotulo: string; icone: string; ajuda: string }> = {
+type InfoTipo = { rotulo: string; icone: string; ajuda: string };
+
+export const TIPOS_NOTA: Record<TipoNota, InfoTipo> = {
   agir: {
     rotulo: "Agir agora",
     icone: "⚡",
@@ -44,14 +53,48 @@ export const TIPOS_NOTA: Record<TipoNota, { rotulo: string; icone: string; ajuda
   },
 };
 
-const STATUS: Record<Nota["status"], { rotulo: string; cor: string }> = {
-  pendente: { rotulo: "⏳ aguardando o Max", cor: "text-amber-700 dark:text-amber-300" },
-  processando: { rotulo: "⏳ o Max está lendo", cor: "text-amber-700 dark:text-amber-300" },
-  entregue: { rotulo: "✓ entregue ao Max", cor: "text-emerald-700 dark:text-emerald-300" },
-  respondido: { rotulo: "✓✓ o Max respondeu o cliente", cor: "text-emerald-700 dark:text-emerald-300" },
-  fora_janela: { rotulo: "⚠️ fora da janela de 24 h", cor: "text-rose-700 dark:text-rose-300" },
-  erro: { rotulo: "⚠️ não entregue", cor: "text-rose-700 dark:text-rose-300" },
+// O Téo roda no próprio painel (sync de 1 min) e fala com lead, não cliente.
+const TIPOS_NOTA_TEO: Record<TipoNota, InfoTipo> = {
+  agir: {
+    rotulo: "Agir agora",
+    icone: "⚡",
+    ajuda:
+      "Na próxima rodada (até ~1 min) o Téo lê a conversa e manda a próxima mensagem pro lead seguindo a nota. Só com a janela de 24 h aberta e com a conversa com o Téo (não com o time).",
+  },
+  contexto: {
+    rotulo: "Contexto",
+    icone: "📌",
+    ajuda: "O Téo usa nas próximas respostas desta conversa. Não manda nada agora.",
+  },
+  elogio: {
+    rotulo: "Elogio",
+    icone: "👏",
+    ajuda: "Vira regra permanente do Téo (com data e exemplo) e vale em todas as conversas. Não manda nada pro lead.",
+  },
+  correcao: {
+    rotulo: "Correção",
+    icone: "✋",
+    ajuda: "Vira regra permanente do Téo (com data e exemplo) e muda o jeito em todas as conversas. Nunca gera mensagem pro lead sozinha.",
+  },
 };
+
+function tiposDo(agente: Agente): Record<TipoNota, InfoTipo> {
+  return agente === "teo" ? TIPOS_NOTA_TEO : TIPOS_NOTA;
+}
+
+function statusDo(agente: Agente): Record<Nota["status"], { rotulo: string; cor: string }> {
+  const nome = AGENTES[agente].nome;
+  const quem = agente === "teo" ? "lead" : "cliente";
+  return {
+    pendente: { rotulo: `⏳ aguardando o ${nome}`, cor: "text-amber-700 dark:text-amber-300" },
+    processando: { rotulo: `⏳ o ${nome} está lendo`, cor: "text-amber-700 dark:text-amber-300" },
+    entregue: { rotulo: `✓ entregue ao ${nome}`, cor: "text-emerald-700 dark:text-emerald-300" },
+    respondido: { rotulo: `✓✓ o ${nome} respondeu o ${quem}`, cor: "text-emerald-700 dark:text-emerald-300" },
+    fora_janela: { rotulo: "⚠️ fora da janela de 24 h", cor: "text-rose-700 dark:text-rose-300" },
+    bloqueado: { rotulo: `⛔ o ${nome} não pode agir aqui`, cor: "text-rose-700 dark:text-rose-300" },
+    erro: { rotulo: "⚠️ não entregue", cor: "text-rose-700 dark:text-rose-300" },
+  };
+}
 
 function hora(iso: string): string {
   return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -61,15 +104,17 @@ function quem(email: string): string {
   return email.split("@")[0];
 }
 
-export function BolhaNota({ n }: { n: Nota }) {
-  const t = TIPOS_NOTA[n.tipo] ?? TIPOS_NOTA.contexto;
-  const st = STATUS[n.status] ?? STATUS.pendente;
+export function BolhaNota({ n, agente = "max" }: { n: Nota; agente?: Agente }) {
+  const tipos = tiposDo(agente);
+  const status = statusDo(agente);
+  const t = tipos[n.tipo] ?? tipos.contexto;
+  const st = status[n.status] ?? status.pendente;
   return (
     <div className="flex justify-center">
       <div className="w-full max-w-[85%] rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-[13px] leading-snug text-amber-950 shadow-sm dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-50 sm:max-w-[75%]">
         <div className="mb-0.5 flex flex-wrap items-baseline justify-between gap-x-2 text-[11px] font-semibold">
           <span>
-            🔒 Nota pro Max · {t.icone} {t.rotulo}
+            🔒 Nota pro {AGENTES[agente].nome} · {t.icone} {t.rotulo}
           </span>
           <span className="font-normal opacity-70">
             {quem(n.autor)} · {hora(n.created_at)}
@@ -80,13 +125,28 @@ export function BolhaNota({ n }: { n: Nota }) {
           {st.rotulo}
           {n.detalhe ? ` · ${n.detalhe}` : ""}
         </div>
-        <div className="mt-0.5 text-[10px] opacity-60">Interno: o cliente não vê.</div>
+        {n.resposta && n.status === "respondido" && (
+          <div className="mt-1 whitespace-pre-wrap break-words border-l-2 border-amber-400/60 pl-2 text-[12px] opacity-80">
+            Mandou: {n.resposta}
+          </div>
+        )}
+        <div className="mt-0.5 text-[10px] opacity-60">Interno: o {agente === "teo" ? "lead" : "cliente"} não vê.</div>
       </div>
     </div>
   );
 }
 
-export function CaixaNota({ contactId, onEnviada }: { contactId: string; onEnviada: (n: Nota) => void }) {
+export function CaixaNota({
+  contactId,
+  onEnviada,
+  agente = "max",
+}: {
+  contactId: string;
+  onEnviada: (n: Nota) => void;
+  agente?: Agente;
+}) {
+  const nome = AGENTES[agente].nome;
+  const tipos = tiposDo(agente);
   const [aberta, setAberta] = useState(false);
   const [tipo, setTipo] = useState<TipoNota>("contexto");
   const [texto, setTexto] = useState("");
@@ -98,7 +158,7 @@ export function CaixaNota({ contactId, onEnviada }: { contactId: string; onEnvia
     if (!t || enviando) return;
     setEnviando(true);
     setErro(null);
-    const res = await fetch("/api/max/notas", {
+    const res = await fetch(AGENTES[agente].rota, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ contact: contactId, tipo, texto: t }),
@@ -120,7 +180,7 @@ export function CaixaNota({ contactId, onEnviada }: { contactId: string; onEnvia
         onClick={() => setAberta(true)}
         className="w-full rounded-lg border border-dashed border-amber-400 bg-amber-50 px-3 py-1.5 text-left text-[12px] font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200 dark:hover:bg-amber-400/20"
       >
-        🔒 Nota pro Max (interna, o cliente não vê)
+        🔒 Nota pro {nome} (interna, o {agente === "teo" ? "lead" : "cliente"} não vê)
       </button>
     );
   }
@@ -128,7 +188,7 @@ export function CaixaNota({ contactId, onEnviada }: { contactId: string; onEnvia
   return (
     <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-2 dark:border-amber-400/30 dark:bg-amber-400/10">
       <div className="flex flex-wrap gap-1.5">
-        {(Object.keys(TIPOS_NOTA) as TipoNota[]).map((k) => (
+        {(Object.keys(tipos) as TipoNota[]).map((k) => (
           <button
             key={k}
             onClick={() => setTipo(k)}
@@ -138,11 +198,11 @@ export function CaixaNota({ contactId, onEnviada }: { contactId: string; onEnvia
                 : "bg-white text-amber-800 hover:bg-amber-100 dark:bg-white/10 dark:text-amber-200 dark:hover:bg-white/20"
             }`}
           >
-            {TIPOS_NOTA[k].icone} {TIPOS_NOTA[k].rotulo}
+            {tipos[k].icone} {tipos[k].rotulo}
           </button>
         ))}
       </div>
-      <p className="text-[11px] text-amber-900/80 dark:text-amber-100/80">{TIPOS_NOTA[tipo].ajuda}</p>
+      <p className="text-[11px] text-amber-900/80 dark:text-amber-100/80">{tipos[tipo].ajuda}</p>
       <textarea
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
@@ -179,7 +239,7 @@ export function CaixaNota({ contactId, onEnviada }: { contactId: string; onEnvia
           disabled={!texto.trim() || enviando}
           className="rounded-md bg-amber-500 px-3 py-1 text-[12px] font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
         >
-          {enviando ? "Gravando…" : "Mandar nota pro Max"}
+          {enviando ? "Gravando…" : `Mandar nota pro ${nome}`}
         </button>
       </div>
     </div>

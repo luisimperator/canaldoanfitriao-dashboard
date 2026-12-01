@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lightbox } from "@/components/Lightbox";
+import { BolhaNota, CaixaNota, type Nota } from "@/components/MaxNota";
 
 // WhatsApp do Téo: tudo o que o Téo está conversando, no visual do WhatsApp.
-// Só leitura (pra acompanhar). A lista atualiza a cada 10 s e a conversa
+// Não manda nada pro lead daqui: a única escrita é a nota interna pro Téo
+// (teo_notas, mesmo componente da nota pro Max), que o lead nunca vê; quem
+// usa a nota é o sync do Téo. A lista atualiza a cada 10 s e a conversa
 // aberta a cada 6 s; com a aba do navegador escondida, para de buscar.
 
 interface Conversa {
@@ -203,6 +206,8 @@ export function TeoWhatsApp() {
   const [carregou, setCarregou] = useState(false);
   const [ativa, setAtiva] = useState<string | null>(null);
   const [detalhe, setDetalhe] = useState<Detalhe | null>(null);
+  // Notas internas pro Téo (balão amarelo; o lead não vê).
+  const [notas, setNotas] = useState<{ id: string; lista: Nota[] } | null>(null);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [ampliada, setAmpliada] = useState<string | null>(null);
@@ -229,6 +234,11 @@ export function TeoWhatsApp() {
     const j = (await res.json()) as Detalhe;
     setDetalhe((antes) => (antes && antes.conversa.contact_id !== id ? antes : j));
     setAtualizadoEm(Date.now());
+    const rn = await fetch(`/api/teo/notas?contact=${encodeURIComponent(id)}`, { cache: "no-store" }).catch(() => null);
+    if (rn?.ok) {
+      const jn = (await rn.json()) as { notas?: Nota[] };
+      setNotas({ id, lista: jn.notas ?? [] });
+    }
   }, []);
 
   useEffect(() => {
@@ -259,7 +269,8 @@ export function TeoWhatsApp() {
   }, [ativa, carregarConversa]);
 
   // Desce pro fim quando chega mensagem nova, se a pessoa já estava no fim.
-  const qtdMsgs = detalhe?.msgs.length ?? 0;
+  const notasAtivas = useMemo(() => (notas && notas.id === ativa ? notas.lista : []), [notas, ativa]);
+  const qtdMsgs = (detalhe?.msgs.length ?? 0) + notasAtivas.length;
   useEffect(() => {
     const el = rolagemRef.current;
     if (!el) return;
@@ -272,6 +283,7 @@ export function TeoWhatsApp() {
     grudadoNoFim.current = true;
     ultimaQtd.current = -1;
     setDetalhe(null);
+    setNotas(null);
     setAtiva(id);
   }
 
@@ -304,20 +316,34 @@ export function TeoWhatsApp() {
   const conv = detalhe?.conversa ?? null;
   const segundos = atualizadoEm ? Math.max(0, Math.round((agora - atualizadoEm) / 1000)) : null;
 
-  // Mensagens com separador de dia.
+  // Mensagens e notas na ordem do tempo, com separador de dia (a nota entra
+  // depois das mensagens do mesmo instante).
   const blocos = useMemo(() => {
-    const out: ({ tipo: "dia"; rotulo: string; key: string } | { tipo: "msg"; m: Msg; key: string })[] = [];
+    const out: (
+      | { tipo: "dia"; rotulo: string; key: string }
+      | { tipo: "msg"; m: Msg; key: string }
+      | { tipo: "nota"; n: Nota; key: string }
+    )[] = [];
+    const itens: ({ d: string; m: Msg; i: number } | { d: string; n: Nota })[] = [
+      ...(detalhe?.msgs ?? []).map((m, i) => ({ d: m.d, m, i })),
+      ...notasAtivas.map((n) => ({ d: n.created_at, n })),
+    ].sort((a, b) => {
+      const ta = new Date(a.d).getTime();
+      const tb = new Date(b.d).getTime();
+      return ta !== tb ? ta - tb : "n" in a ? ("n" in b ? 0 : 1) : "n" in b ? -1 : a.i - b.i;
+    });
     let dia = "";
-    (detalhe?.msgs ?? []).forEach((m, i) => {
-      const k = diaChave(m.d);
+    itens.forEach((it) => {
+      const k = diaChave(it.d);
       if (k !== dia) {
         dia = k;
-        out.push({ tipo: "dia", rotulo: rotuloDia(m.d), key: `d-${k}` });
+        out.push({ tipo: "dia", rotulo: rotuloDia(it.d), key: `d-${k}` });
       }
-      out.push({ tipo: "msg", m, key: `m-${i}-${m.d}` });
+      if ("n" in it) out.push({ tipo: "nota", n: it.n, key: `n-${it.n.id}` });
+      else out.push({ tipo: "msg", m: it.m, key: `m-${it.i}-${it.m.d}` });
     });
     return out;
-  }, [detalhe]);
+  }, [detalhe, notasAtivas]);
 
   const chip = (f: Filtro, label: string) => (
     <button
@@ -425,7 +451,7 @@ export function TeoWhatsApp() {
             <div className="text-4xl">🟢</div>
             <p>Escolha uma conversa à esquerda.</p>
             <p className="text-xs opacity-70">
-              {segundos !== null ? `Atualizado há ${segundos}s` : "Conectando…"} · só leitura
+              {segundos !== null ? `Atualizado há ${segundos}s` : "Conectando…"}
             </p>
           </div>
         ) : (
@@ -495,14 +521,28 @@ export function TeoWhatsApp() {
                       {b.rotulo}
                     </span>
                   </div>
+                ) : b.tipo === "nota" ? (
+                  <BolhaNota key={b.key} n={b.n} agente="teo" />
                 ) : (
                   <Bolha key={b.key} m={b.m} onImagem={setAmpliada} />
                 )
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-slate-200 bg-[#f0f2f5] px-3 py-2 text-[11px] text-slate-500 dark:border-white/10 dark:bg-[#202c33] dark:text-zinc-400">
-              <span>Só leitura: quem responde é o Téo (ou o vendedor, no Unnichat).</span>
+            <div className="border-t border-slate-200 bg-[#f0f2f5] px-3 pt-2 dark:border-white/10 dark:bg-[#202c33]">
+              <CaixaNota
+                key={ativa}
+                agente="teo"
+                contactId={ativa}
+                onEnviada={(n) => {
+                  if (!ativa) return;
+                  grudadoNoFim.current = true;
+                  setNotas((antes) => ({ id: ativa, lista: [...(antes && antes.id === ativa ? antes.lista : []), n] }));
+                }}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2 bg-[#f0f2f5] px-3 py-2 text-[11px] text-slate-500 dark:bg-[#202c33] dark:text-zinc-400">
+              <span>Quem responde o lead é o Téo (ou o vendedor, no Unnichat); a nota amarela é interna.</span>
               <span className="flex items-center gap-1">
                 <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> ao vivo
               </span>
