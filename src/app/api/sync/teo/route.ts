@@ -775,7 +775,7 @@ function avisoCallMarcada(call: { inicio: string; vendedor: string | null; meet_
     "Com a call marcada, a venda é do especialista: não puxe assunto novo (nada de Max, produto, condição, curso ou novidade) e não faça pergunta. Se a pessoa só agradecer ou se despedir, responda numa frase curta lembrando o dia e a hora (ex.: \"Imagina! Até amanhã às 14h.\") e pare. Só responda o que ela perguntar (remarcar, link, como entrar, dúvida rápida).",
     // Estudo do Diego (Fernando, 19/11: "vamos aplicar as sugestões"): oferecer
     // ligação no lugar do vídeo; um lead que pediu ligação comprou no mesmo dia.
-    `VÍDEO OU LIGAÇÃO: se ela disser que prefere que o especialista ligue (ou que não pode por vídeo), confirme numa frase que ${call.vendedor ? primeiroNomeVendedor(call.vendedor) : "o especialista"} liga no WhatsApp dela no horário, anote na ficha "prefere ligação no WhatsApp" e chame avisar_vendedor com isso. Se preferir vídeo, confirme numa frase com o link.`,
+    `SÓ VÍDEO: a call é sempre por vídeo, na sala do Teams (Gusta, 01/12). Não ofereça ligação no WhatsApp. Se ela pedir ligação ou disser que não pode por vídeo, explique numa frase que ${call.vendedor ? primeiroNomeVendedor(call.vendedor) : "o especialista"} vai mostrar o produto na tela e que pelo celular é só tocar no link, e mande o link de novo.`,
     "REMARCAR: se ela pedir pra mudar, ofereça os horários de hoje da lista (os mais próximos primeiro), depois os de amanhã. Se ela só puder depois de amanhã, use voltar_no_dia em vez de marcar com antecedência (a call marcada é cancelada e o horário vai pra outra pessoa).",
     "DESMARCAR: se ela disser que não vai poder (ou não quer mais) e não escolher outro horário de hoje ou amanhã nem um dia pra você voltar, chame desmarcar_call: o horário vai pra outra pessoa. Antes, ofereça uma vez os horários mais próximos de hoje.",
     call.meet_url
@@ -3395,8 +3395,8 @@ async function cuidarDasCalls(supabase: SupabaseClient, cfg: Config): Promise<st
               conv.telefone,
               await janela(),
               liberar
-                ? `${saudacao}, ${nome}! Hoje às ${horaFala} é o seu papo de 20 min com ${vend}. Tem outras pessoas esperando vaga nesse horário, então preciso da sua confirmação: me responde com um "sim" até as ${prazoFala}? Pode ser por vídeo ou, se preferir, ${vend} te liga no WhatsApp. Sem confirmação até lá, infelizmente o horário vai pra próxima pessoa da fila e você perde a vez com o especialista.`
-                : `${saudacao}, ${nome}! Hoje às ${horaFala} é o seu papo de 20 min com ${vend}. Prefere por vídeo ou que ${vend} te ligue no WhatsApp?`,
+                ? `${saudacao}, ${nome}! Hoje às ${horaFala} é o seu papo de 20 min com ${vend}. Tem outras pessoas esperando vaga nesse horário, então preciso da sua confirmação: me responde com um "sim" até as ${prazoFala}? É por vídeo, pelo link do Teams que te mandei. Sem confirmação até lá, infelizmente o horário vai pra próxima pessoa da fila e você perde a vez com o especialista.`
+                : `${saudacao}, ${nome}! Hoje às ${horaFala} é o seu papo de 20 min com ${vend}. É por vídeo, pelo link do Teams que te mandei: pelo celular é só tocar no link.`,
               [
                 nome,
                 vend,
@@ -3540,7 +3540,7 @@ async function cuidarDasCalls(supabase: SupabaseClient, cfg: Config): Promise<st
         await anotar(
           supabase,
           k.contact_id,
-          `📞 Call agora às ${hora} com ${k.vendedor ?? "o especialista"} (marcada pelo Téo). 🎥 Ao entrar na sala do Teams, confira se está gravando; se não estiver, clique em Gravar e transcrever. 📝 Se a call não for pela sala do Teams, deixe aqui uma nota começando com #call e o que rolou (ou #faltou, se o lead não apareceu): sem gravação e sem essa nota, a call conta como falta no Painel Calls. 📲 Se o lead não entrar em 3 min, liga pra ele no WhatsApp (se a ficha disser que prefere ligação, liga direto). Depois da call, o follow-up é seu: proposta e link logo em seguida.\n${k.resumo ?? ""}${conv?.ficha ? `\n\nFicha:\n${conv.ficha}` : ""}`
+          `📞 Call agora às ${hora} com ${k.vendedor ?? "o especialista"} (marcada pelo Téo). 🎥 Ao entrar na sala do Teams, confira se está gravando; se não estiver, clique em Gravar e transcrever. 📝 Se a call não for pela sala do Teams, deixe aqui uma nota começando com #call e o que rolou (ou #faltou, se o lead não apareceu): sem gravação e sem essa nota, a call conta como falta no Painel Calls. 📲 Se o lead não entrar em 3 min, chama ele no WhatsApp pra entrar na sala. A call é sempre por vídeo no Teams, nunca por ligação no WhatsApp. Depois da call, o follow-up é seu: proposta e link logo em seguida.\n${k.resumo ?? ""}${conv?.ficha ? `\n\nFicha:\n${conv.ficha}` : ""}`
         );
         await supabase
           .from("teo_conversas")
