@@ -245,7 +245,22 @@ export function CardDistribuicao({
               </div>
             </div>
             {p.composicao.tmb > 0 && (
-              <Linha rotulo="+ TMB (média dos últimos 90 dias)" valor={`+ ${brl(p.composicao.tmb)}`} />
+              <Linha
+                rotulo={
+                  p.composicao.tmbRetratoEm
+                    ? `+ TMB (saldo ${brl(p.composicao.tmbSaldo)} + previsão ${brl(p.composicao.tmbPrevisao)}${
+                        p.composicao.tmbMedia > 0 ? ` + média ${brl(p.composicao.tmbMedia)}` : ""
+                      } · painel da TMB em ${new Date(p.composicao.tmbRetratoEm).toLocaleString("pt-BR", {
+                        timeZone: "America/Sao_Paulo",
+                        day: "2-digit",
+                        month: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })})`
+                    : "+ TMB (média dos últimos 90 dias)"
+                }
+                valor={`+ ${brl(p.composicao.tmb)}`}
+              />
             )}
             <Linha
               rotulo="− Gasto do dia a dia (mediana dos últimos 3 meses)"
@@ -301,7 +316,7 @@ export function CardDistribuicao({
         {faltaProColchao > 0
           ? `Nesse cenário o saldo fica ${brl(faltaProColchao)} abaixo do colchão, então não sobra nada pra distribuir.`
           : "Tirar esse valor não fura o colchão em nenhum dia."}
-        {p.entradaTmbPorDia > 0 && (
+        {p.entradaTmbPorDia > 0 && !p.composicao?.tmbRetratoEm && (
           <>
             {" "}
             A TMB entra pela média do que ela pagou nos últimos 90 dias (
