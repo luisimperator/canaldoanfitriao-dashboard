@@ -132,10 +132,14 @@ export async function pushParaTodos(payload: PushPayload): Promise<number> {
 }
 
 /**
- * Aviso de venda: vendedor logado no painel só recebe as vendas dele; os
- * demais recebem todas.
+ * Aviso de venda: vendedor logado no painel só recebe as vendas dele (e as da
+ * Black/TMB, que vão pro time todo); os demais recebem todas.
  */
-async function pushDeVenda(payload: PushPayload, sellerId: string | null | undefined): Promise<number> {
+async function pushDeVenda(
+  payload: PushPayload,
+  sellerId: string | null | undefined,
+  paraOTime = false
+): Promise<number> {
   const admin = getSupabaseAdmin();
   if (!admin) return 0;
   const [{ data }, vendedores] = await Promise.all([
@@ -144,7 +148,7 @@ async function pushDeVenda(payload: PushPayload, sellerId: string | null | undef
   ]);
   const alvo = ((data ?? []) as (Assinatura & { email: string | null })[]).filter((a) => {
     const v = doEmail(vendedores, a.email);
-    return !v || (!!sellerId && v.id === sellerId);
+    return !v || paraOTime || (!!sellerId && v.id === sellerId);
   });
   return enviar(alvo, payload);
 }
@@ -238,6 +242,14 @@ function nomeDoMetodo(m: string | null | undefined): string | null {
   return null;
 }
 
+// Venda da Black (qualquer produto com "Black" no nome, bump incluído) ou da
+// TMB (parcelado da Black) vai pra todos os vendedores, não só pra quem vendeu
+// (Fernando, 01/12: "E black tb pode ir pros vendedores. e TMB's também").
+function ehBlackOuTmb(v: VendaNova): boolean {
+  if (v.plataforma === "TMB") return true;
+  return [v.produto, ...(v.bumps ?? []).map((b) => b.nome)].some((n) => /black/i.test(n ?? ""));
+}
+
 /** Avisa venda nova, uma vez só por venda. */
 export async function notificarVenda(v: VendaNova): Promise<void> {
   const admin = getSupabaseAdmin();
@@ -256,7 +268,7 @@ export async function notificarVenda(v: VendaNova): Promise<void> {
       .join(" · "),
     url: "/vendas",
     tag: v.chave,
-  }, v.sellerId);
+  }, v.sellerId, ehBlackOuTmb(v));
 }
 
 export interface CallNova {
