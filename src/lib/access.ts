@@ -16,6 +16,7 @@ export const TABS: TabDef[] = [
   { href: "/mapa", label: "Mapa dos alunos", icon: "◎", section: "Painel" },
   { href: "/movimentacao-grupos", label: "Movimentação Grupos", icon: "▥", section: "Painel" },
   { href: "/internos/assinaturas", label: "Assinaturas", icon: "✦", section: "Painel" },
+  { href: "/visao-time", label: "Visão do time", icon: "◉", section: "Comercial" },
   { href: "/funil", label: "Funil de vendas", icon: "▼", section: "Comercial" },
   { href: "/calls", label: "Painel Calls", icon: "☎", section: "Comercial" },
   { href: "/crm", label: "CRM", icon: "▦", section: "Comercial" },
