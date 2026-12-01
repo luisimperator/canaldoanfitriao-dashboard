@@ -25,6 +25,7 @@ interface Conversa {
 }
 
 interface Msg {
+  id: string;
   d: string;
   s: "c" | "m";
   ch: string | null;
@@ -40,6 +41,24 @@ interface Detalhe {
   msgs: Msg[];
   escondidas: number;
   cortada: boolean;
+  linksEm?: number; // quando os links assinados das mídias foram gerados
+}
+
+// Os links das mídias valem 1 h. A conversa recarrega a cada 8 s; se o link
+// mudasse a cada recarga, a foto piscava e o áudio tocando voltava do zero.
+// Então reaproveita o link de cada mensagem por até 50 min.
+const LINKS_MS = 50 * 60_000;
+function mantemLinks(antes: Detalhe | null, novo: Detalhe): Detalhe {
+  const agora = Date.now();
+  if (!antes || antes.contato.id !== novo.contato.id || !antes.linksEm || agora - antes.linksEm > LINKS_MS) {
+    return { ...novo, linksEm: agora };
+  }
+  const velhos = new Map(antes.msgs.filter((m) => m.u).map((m) => [m.id, m.u]));
+  return {
+    ...novo,
+    linksEm: antes.linksEm,
+    msgs: novo.msgs.map((m) => (m.u && velhos.has(m.id) ? { ...m, u: velhos.get(m.id)! } : m)),
+  };
 }
 
 interface Sync {
@@ -138,14 +157,19 @@ function Bolha({ m, onImagem }: { m: Msg; onImagem: (u: string) => void }) {
         {imagem && m.u && (
           <button onClick={() => onImagem(m.u!)} className="mb-1 block cursor-zoom-in" title="Ver em tela cheia">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={m.u} alt="imagem" className="max-h-64 rounded-md" />
+            <img src={m.u} alt="imagem" loading="lazy" className="max-h-64 max-w-full rounded-md" />
           </button>
         )}
         {imagem && !m.u && <div className="italic opacity-70">📷 imagem</div>}
         {audio && m.u && <audio controls preload="none" src={m.u} className="mb-1 h-9 w-60 max-w-full" />}
-        {audio && m.tx && <div className="mb-1 whitespace-pre-wrap text-[13px] italic opacity-80">🎤 “{m.tx}”</div>}
+        {audio && m.tx && (
+          <div className="mb-1 whitespace-pre-wrap text-[13px] opacity-80">
+            <span className="text-[11px] font-semibold not-italic opacity-70">Transcrição: </span>
+            <span className="italic">“{m.tx}”</span>
+          </div>
+        )}
         {audio && !m.tx && !m.u && <div className="italic opacity-70">🎤 áudio</div>}
-        {video && m.u && <video controls preload="none" src={m.u} className="mb-1 max-h-64 rounded-md" />}
+        {video && m.u && <video controls preload="metadata" src={m.u} className="mb-1 max-h-64 max-w-full rounded-md" />}
         {video && !m.u && <div className="italic opacity-70">🎥 vídeo</div>}
         {!audio && !imagem && !video && m.u && (
           <a href={m.u} target="_blank" rel="noreferrer" className="mb-1 block underline">
@@ -204,7 +228,7 @@ export function MaxWhatsApp() {
     const res = await fetch(`/api/max/whatsapp?contact=${encodeURIComponent(id)}`, { cache: "no-store" }).catch(() => null);
     if (!res?.ok) return;
     const j = (await res.json()) as Detalhe;
-    setDetalhe((antes) => (antes && antes.contato.id !== id ? antes : j));
+    setDetalhe((antes) => (antes && antes.contato.id !== id ? antes : mantemLinks(antes, j)));
     setAtualizadoEm(Date.now());
   }, []);
 
@@ -300,13 +324,13 @@ export function MaxWhatsApp() {
   const blocos = useMemo(() => {
     const out: ({ tipo: "dia"; rotulo: string; key: string } | { tipo: "msg"; m: Msg; key: string })[] = [];
     let dia = "";
-    (detalhe?.msgs ?? []).forEach((m, i) => {
+    (detalhe?.msgs ?? []).forEach((m) => {
       const k = diaChave(m.d);
       if (k !== dia) {
         dia = k;
         out.push({ tipo: "dia", rotulo: rotuloDia(m.d), key: `d-${k}` });
       }
-      out.push({ tipo: "msg", m, key: `m-${i}-${m.d}` });
+      out.push({ tipo: "msg", m, key: m.id });
     });
     return out;
   }, [detalhe]);

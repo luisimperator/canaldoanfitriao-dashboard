@@ -54,6 +54,10 @@ export function limparTexto(body: string | null | undefined): TextoLimpo {
   t = t.replace(/\[\[tts:text\]\]([\s\S]*?)\[\[\/tts:text\]\]/gi, (_, fala: string) => `🔊 ${fala.trim()}`);
   t = t.replace(/\[\[(?:tts|reply_to|audio_as_voice)[^\]]*\]\]/gi, "");
   t = t.replace(/^\[audio transcrito\]\s*/i, "");
+  // Ponte da API oficial (número novo): áudio chega como "🎤 transcrição" e
+  // mídia sem legenda como "[image]".
+  t = t.replace(/^🎤\s*/u, "");
+  if (/^\s*\[(image|video|audio|document|sticker)\]\s*$/i.test(t)) t = "";
   if (/^\s*<contact>\s*$/.test(t)) t = "👤 contato compartilhado";
   t = t.replace(/\n{3,}/g, "\n\n").trim();
   return { tx: t || null, arquivos, video };

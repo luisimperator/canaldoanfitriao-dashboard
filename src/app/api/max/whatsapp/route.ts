@@ -111,6 +111,7 @@ export async function GET(req: NextRequest) {
     const l = limparTexto(m.body);
     const ty = l.video && (!m.kind || m.kind === "text") ? "video" : m.kind || "text";
     return {
+      id: m.id,
       d: m.created_at,
       s: m.direction === "in" ? "c" : "m",
       ch: m.channel,
