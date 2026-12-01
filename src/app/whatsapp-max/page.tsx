@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export default function WhatsappMaxPage() {
   return (
     <div>
-      <PageHeader title="WhatsApp do Max" subtitle="As conversas do Max, ao vivo · nota interna pro Max em cada conversa" />
+      <PageHeader title="WhatsApp do Max" subtitle="As conversas do Max, ao vivo · nota interna pro Max e mensagem direta pro cliente em cada conversa" />
       <MaxWhatsApp />
     </div>
   );

@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lightbox } from "@/components/Lightbox";
 import { BolhaNota, CaixaNota, type Nota } from "@/components/MaxNota";
+import { BolhaEnvio, CaixaEnvio, type EnvioPainel } from "@/components/PainelEnvio";
 
 // WhatsApp do Max: as conversas do Max (concierge do CdA), no visual do
-// WhatsApp. Não manda nada pro cliente: lê o espelho do app do Max
-// (max_messages), sem os registros internos do agente. A única escrita é a
-// nota interna pro Max (MaxNota / max_notas), que o cliente nunca vê. A lista atualiza a cada
+// WhatsApp. Lê o espelho do app do Max (max_messages), sem os registros
+// internos do agente. Escreve duas coisas: a nota interna pro Max (MaxNota /
+// max_notas), que o cliente nunca vê, e a mensagem direta pro cliente
+// (PainelEnvio / painel_envios), que sai pelo número do Max com o nome de quem mandou. A lista atualiza a cada
 // 15 s e a conversa aberta a cada 8 s; com a aba escondida, para de buscar.
 
 type Perfil = "assinante" | "aluno" | "lead" | "equipe";
@@ -207,6 +209,8 @@ export function MaxWhatsApp() {
   const [detalhe, setDetalhe] = useState<Detalhe | null>(null);
   // Notas internas pro Max (balão amarelo; o cliente não vê).
   const [notas, setNotas] = useState<{ id: string; lista: Nota[] } | null>(null);
+  // Mensagens que alguém da equipe mandou pelo painel (balão com o nome).
+  const [envios, setEnvios] = useState<{ id: string; lista: EnvioPainel[] } | null>(null);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [ampliada, setAmpliada] = useState<string | null>(null);
@@ -243,6 +247,11 @@ export function MaxWhatsApp() {
       const jn = (await rn.json()) as { notas?: Nota[] };
       setNotas({ id, lista: jn.notas ?? [] });
     }
+    const re = await fetch(`/api/max/enviar?contact=${encodeURIComponent(id)}`, { cache: "no-store" }).catch(() => null);
+    if (re?.ok) {
+      const je = (await re.json()) as { envios?: EnvioPainel[] };
+      setEnvios({ id, lista: je.envios ?? [] });
+    }
   }, []);
 
   useEffect(() => {
@@ -273,7 +282,8 @@ export function MaxWhatsApp() {
   }, [ativa, carregarConversa]);
 
   const notasAtivas = useMemo(() => (notas && notas.id === ativa ? notas.lista : []), [notas, ativa]);
-  const qtdMsgs = (detalhe?.msgs.length ?? 0) + notasAtivas.length;
+  const enviosAtivos = useMemo(() => (envios && envios.id === ativa ? envios.lista : []), [envios, ativa]);
+  const qtdMsgs = (detalhe?.msgs.length ?? 0) + notasAtivas.length + enviosAtivos.length;
   useEffect(() => {
     const el = rolagemRef.current;
     if (!el) return;
@@ -287,6 +297,7 @@ export function MaxWhatsApp() {
     ultimaQtd.current = -1;
     setDetalhe(null);
     setNotas(null);
+    setEnvios(null);
     setAtiva(id);
   }
 
@@ -341,13 +352,15 @@ export function MaxWhatsApp() {
       | { tipo: "dia"; rotulo: string; key: string }
       | { tipo: "msg"; m: Msg; key: string }
       | { tipo: "nota"; n: Nota; key: string }
+      | { tipo: "envio"; e: EnvioPainel; key: string }
     )[] = [];
     // Mensagens e notas na ordem do tempo (a nota entra depois das mensagens
     // do mesmo instante).
-    const itens: ({ d: string; m: Msg } | { d: string; n: Nota })[] = [
+    const itens: ({ d: string; m: Msg } | { d: string; n: Nota } | { d: string; e: EnvioPainel })[] = [
       ...(detalhe?.msgs ?? []).map((m) => ({ d: m.d, m })),
       ...notasAtivas.map((n) => ({ d: n.created_at, n })),
-    ].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : "n" in a ? 1 : "n" in b ? -1 : 0));
+      ...enviosAtivos.map((e) => ({ d: e.enviado_em ?? e.created_at, e })),
+    ].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : "m" in a ? -1 : "m" in b ? 1 : 0));
     let dia = "";
     itens.forEach((it) => {
       const k = diaChave(it.d);
@@ -356,10 +369,11 @@ export function MaxWhatsApp() {
         out.push({ tipo: "dia", rotulo: rotuloDia(it.d), key: `d-${k}` });
       }
       if ("n" in it) out.push({ tipo: "nota", n: it.n, key: `n-${it.n.id}` });
+      else if ("e" in it) out.push({ tipo: "envio", e: it.e, key: `e-${it.e.id}` });
       else out.push({ tipo: "msg", m: it.m, key: it.m.id });
     });
     return out;
-  }, [detalhe, notasAtivas]);
+  }, [detalhe, notasAtivas, enviosAtivos]);
 
   const chip = (f: Filtro, label: string) => (
     <button
@@ -545,6 +559,8 @@ export function MaxWhatsApp() {
                     </div>
                   ) : b.tipo === "nota" ? (
                     <BolhaNota key={b.key} n={b.n} />
+                  ) : b.tipo === "envio" ? (
+                    <BolhaEnvio key={b.key} e={b.e} />
                   ) : (
                     <Bolha key={b.key} m={b.m} onImagem={setAmpliada} />
                   )
@@ -562,9 +578,26 @@ export function MaxWhatsApp() {
                   }}
                 />
               </div>
+              <div className="bg-[#f0f2f5] px-3 pt-2 dark:bg-[#202c33]">
+                <CaixaEnvio
+                  key={ativa}
+                  api="/api/max/enviar"
+                  agente="Max"
+                  contactId={ativa}
+                  nomeCliente={nomeAtivo || "o cliente"}
+                  onEnviado={(e) => {
+                    if (!ativa) return;
+                    grudadoNoFim.current = true;
+                    setEnvios((antes) => {
+                      const lista = (antes && antes.id === ativa ? antes.lista : []).filter((x) => x.id !== e.id);
+                      return { id: ativa, lista: [...lista, e] };
+                    });
+                  }}
+                />
+              </div>
               <div className="flex items-center justify-between gap-2 bg-[#f0f2f5] px-3 py-2 text-[11px] text-slate-500 dark:bg-[#202c33] dark:text-zinc-400">
                 <span>
-                  Quem responde o cliente é o Max; a nota amarela é interna.
+                  Quem responde o cliente é o Max; a nota amarela é interna; o que você manda pela caixa sai pelo número do Max.
                   {detalhe?.escondidas ? ` ${detalhe.escondidas} registro(s) interno(s) do agente escondido(s).` : ""}
                 </span>
                 <span className="flex items-center gap-1">

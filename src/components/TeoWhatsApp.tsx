@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lightbox } from "@/components/Lightbox";
 import { BolhaNota, CaixaNota, type Nota } from "@/components/MaxNota";
+import { BolhaEnvio, CaixaEnvio, type EnvioPainel } from "@/components/PainelEnvio";
 
 // WhatsApp do Téo: tudo o que o Téo está conversando, no visual do WhatsApp.
-// Não manda nada pro lead daqui: a única escrita é a nota interna pro Téo
-// (teo_notas, mesmo componente da nota pro Max), que o lead nunca vê; quem
-// usa a nota é o sync do Téo. A lista atualiza a cada 10 s e a conversa
+// Duas escritas: a nota interna pro Téo (teo_notas, mesmo componente da nota
+// pro Max), que o lead nunca vê e quem usa é o sync do Téo; e a mensagem
+// direta pro lead (PainelEnvio / painel_envios), que sai pelo Unnichat como a
+// do Téo, mas aparece aqui com o nome de quem mandou. A lista atualiza a cada 10 s e a conversa
 // aberta a cada 6 s; com a aba do navegador escondida, para de buscar.
 
 interface Conversa {
@@ -208,6 +210,8 @@ export function TeoWhatsApp() {
   const [detalhe, setDetalhe] = useState<Detalhe | null>(null);
   // Notas internas pro Téo (balão amarelo; o lead não vê).
   const [notas, setNotas] = useState<{ id: string; lista: Nota[] } | null>(null);
+  // Mensagens que alguém da equipe mandou pelo painel (balão com o nome).
+  const [envios, setEnvios] = useState<{ id: string; lista: EnvioPainel[] } | null>(null);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [ampliada, setAmpliada] = useState<string | null>(null);
@@ -238,6 +242,11 @@ export function TeoWhatsApp() {
     if (rn?.ok) {
       const jn = (await rn.json()) as { notas?: Nota[] };
       setNotas({ id, lista: jn.notas ?? [] });
+    }
+    const re = await fetch(`/api/teo/enviar?contact=${encodeURIComponent(id)}`, { cache: "no-store" }).catch(() => null);
+    if (re?.ok) {
+      const je = (await re.json()) as { envios?: EnvioPainel[] };
+      setEnvios({ id, lista: je.envios ?? [] });
     }
   }, []);
 
@@ -270,7 +279,8 @@ export function TeoWhatsApp() {
 
   // Desce pro fim quando chega mensagem nova, se a pessoa já estava no fim.
   const notasAtivas = useMemo(() => (notas && notas.id === ativa ? notas.lista : []), [notas, ativa]);
-  const qtdMsgs = (detalhe?.msgs.length ?? 0) + notasAtivas.length;
+  const enviosAtivos = useMemo(() => (envios && envios.id === ativa ? envios.lista : []), [envios, ativa]);
+  const qtdMsgs = (detalhe?.msgs.length ?? 0) + notasAtivas.length + enviosAtivos.length;
   useEffect(() => {
     const el = rolagemRef.current;
     if (!el) return;
@@ -284,6 +294,7 @@ export function TeoWhatsApp() {
     ultimaQtd.current = -1;
     setDetalhe(null);
     setNotas(null);
+    setEnvios(null);
     setAtiva(id);
   }
 
@@ -323,14 +334,28 @@ export function TeoWhatsApp() {
       | { tipo: "dia"; rotulo: string; key: string }
       | { tipo: "msg"; m: Msg; key: string }
       | { tipo: "nota"; n: Nota; key: string }
+      | { tipo: "envio"; e: EnvioPainel; key: string }
     )[] = [];
-    const itens: ({ d: string; m: Msg; i: number } | { d: string; n: Nota })[] = [
-      ...(detalhe?.msgs ?? []).map((m, i) => ({ d: m.d, m, i })),
+    // A mensagem mandada pelo painel também volta do Unnichat como se fosse do
+    // Téo (mesma rota de envio): esconde essa cópia e mostra o balão com o nome.
+    const enviados = enviosAtivos.filter((e) => e.status === "enviado");
+    const copiaDoPainel = (m: Msg) =>
+      m.s === "t" &&
+      enviados.some(
+        (e) =>
+          e.texto.trim() === (m.tx ?? "").trim() &&
+          Math.abs(new Date(m.d).getTime() - new Date(e.enviado_em ?? e.created_at).getTime()) < 10 * 60_000
+      );
+    const itens: ({ d: string; m: Msg; i: number } | { d: string; n: Nota } | { d: string; e: EnvioPainel })[] = [
+      ...(detalhe?.msgs ?? []).map((m, i) => ({ d: m.d, m, i })).filter((x) => !copiaDoPainel(x.m)),
       ...notasAtivas.map((n) => ({ d: n.created_at, n })),
+      ...enviosAtivos.map((e) => ({ d: e.enviado_em ?? e.created_at, e })),
     ].sort((a, b) => {
       const ta = new Date(a.d).getTime();
       const tb = new Date(b.d).getTime();
-      return ta !== tb ? ta - tb : "n" in a ? ("n" in b ? 0 : 1) : "n" in b ? -1 : a.i - b.i;
+      if (ta !== tb) return ta - tb;
+      if ("m" in a && "m" in b) return a.i - b.i;
+      return "m" in a ? -1 : "m" in b ? 1 : 0;
     });
     let dia = "";
     itens.forEach((it) => {
@@ -340,10 +365,11 @@ export function TeoWhatsApp() {
         out.push({ tipo: "dia", rotulo: rotuloDia(it.d), key: `d-${k}` });
       }
       if ("n" in it) out.push({ tipo: "nota", n: it.n, key: `n-${it.n.id}` });
+      else if ("e" in it) out.push({ tipo: "envio", e: it.e, key: `e-${it.e.id}` });
       else out.push({ tipo: "msg", m: it.m, key: `m-${it.i}-${it.m.d}` });
     });
     return out;
-  }, [detalhe, notasAtivas]);
+  }, [detalhe, notasAtivas, enviosAtivos]);
 
   const chip = (f: Filtro, label: string) => (
     <button
@@ -523,6 +549,8 @@ export function TeoWhatsApp() {
                   </div>
                 ) : b.tipo === "nota" ? (
                   <BolhaNota key={b.key} n={b.n} agente="teo" />
+                ) : b.tipo === "envio" ? (
+                  <BolhaEnvio key={b.key} e={b.e} />
                 ) : (
                   <Bolha key={b.key} m={b.m} onImagem={setAmpliada} />
                 )
@@ -541,8 +569,25 @@ export function TeoWhatsApp() {
                 }}
               />
             </div>
+            <div className="bg-[#f0f2f5] px-3 pt-2 dark:bg-[#202c33]">
+              <CaixaEnvio
+                key={ativa}
+                api="/api/teo/enviar"
+                agente="Téo"
+                contactId={ativa}
+                nomeCliente={conv?.nome || ativaResumo?.nome || telefoneBonito(conv?.telefone ?? ativaResumo?.telefone ?? null) || "o lead"}
+                onEnviado={(e) => {
+                  if (!ativa) return;
+                  grudadoNoFim.current = true;
+                  setEnvios((antes) => {
+                    const lista = (antes && antes.id === ativa ? antes.lista : []).filter((x) => x.id !== e.id);
+                    return { id: ativa, lista: [...lista, e] };
+                  });
+                }}
+              />
+            </div>
             <div className="flex items-center justify-between gap-2 bg-[#f0f2f5] px-3 py-2 text-[11px] text-slate-500 dark:bg-[#202c33] dark:text-zinc-400">
-              <span>Quem responde o lead é o Téo (ou o vendedor, no Unnichat); a nota amarela é interna.</span>
+              <span>Quem responde o lead é o Téo (ou o vendedor, no Unnichat); a nota amarela é interna; o que você manda pela caixa sai pelo número do Téo.</span>
               <span className="flex items-center gap-1">
                 <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> ao vivo
               </span>
