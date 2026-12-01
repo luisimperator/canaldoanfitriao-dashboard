@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lightbox } from "@/components/Lightbox";
+import { BolhaNota, CaixaNota, type Nota } from "@/components/MaxNota";
 
 // WhatsApp do Max: as conversas do Max (concierge do CdA), no visual do
-// WhatsApp. Só leitura: não manda nada. Lê o espelho do app do Max
-// (max_messages), sem os registros internos do agente. A lista atualiza a cada
+// WhatsApp. Não manda nada pro cliente: lê o espelho do app do Max
+// (max_messages), sem os registros internos do agente. A única escrita é a
+// nota interna pro Max (MaxNota / max_notas), que o cliente nunca vê. A lista atualiza a cada
 // 15 s e a conversa aberta a cada 8 s; com a aba escondida, para de buscar.
 
 type Perfil = "assinante" | "aluno" | "lead" | "equipe";
@@ -199,6 +201,8 @@ export function MaxWhatsApp() {
   const [erroLista, setErroLista] = useState<string | null>(null);
   const [ativa, setAtiva] = useState<string | null>(null);
   const [detalhe, setDetalhe] = useState<Detalhe | null>(null);
+  // Notas internas pro Max (balão amarelo; o cliente não vê).
+  const [notas, setNotas] = useState<{ id: string; lista: Nota[] } | null>(null);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [ampliada, setAmpliada] = useState<string | null>(null);
@@ -230,6 +234,11 @@ export function MaxWhatsApp() {
     const j = (await res.json()) as Detalhe;
     setDetalhe((antes) => (antes && antes.contato.id !== id ? antes : mantemLinks(antes, j)));
     setAtualizadoEm(Date.now());
+    const rn = await fetch(`/api/max/notas?contact=${encodeURIComponent(id)}`, { cache: "no-store" }).catch(() => null);
+    if (rn?.ok) {
+      const jn = (await rn.json()) as { notas?: Nota[] };
+      setNotas({ id, lista: jn.notas ?? [] });
+    }
   }, []);
 
   useEffect(() => {
@@ -259,7 +268,8 @@ export function MaxWhatsApp() {
     };
   }, [ativa, carregarConversa]);
 
-  const qtdMsgs = detalhe?.msgs.length ?? 0;
+  const notasAtivas = useMemo(() => (notas && notas.id === ativa ? notas.lista : []), [notas, ativa]);
+  const qtdMsgs = (detalhe?.msgs.length ?? 0) + notasAtivas.length;
   useEffect(() => {
     const el = rolagemRef.current;
     if (!el) return;
@@ -272,6 +282,7 @@ export function MaxWhatsApp() {
     grudadoNoFim.current = true;
     ultimaQtd.current = -1;
     setDetalhe(null);
+    setNotas(null);
     setAtiva(id);
   }
 
@@ -322,18 +333,29 @@ export function MaxWhatsApp() {
   const atrasado = atraso !== null && atraso > ATRASO_MIN * 60_000;
 
   const blocos = useMemo(() => {
-    const out: ({ tipo: "dia"; rotulo: string; key: string } | { tipo: "msg"; m: Msg; key: string })[] = [];
+    const out: (
+      | { tipo: "dia"; rotulo: string; key: string }
+      | { tipo: "msg"; m: Msg; key: string }
+      | { tipo: "nota"; n: Nota; key: string }
+    )[] = [];
+    // Mensagens e notas na ordem do tempo (a nota entra depois das mensagens
+    // do mesmo instante).
+    const itens: ({ d: string; m: Msg } | { d: string; n: Nota })[] = [
+      ...(detalhe?.msgs ?? []).map((m) => ({ d: m.d, m })),
+      ...notasAtivas.map((n) => ({ d: n.created_at, n })),
+    ].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : "n" in a ? 1 : "n" in b ? -1 : 0));
     let dia = "";
-    (detalhe?.msgs ?? []).forEach((m) => {
-      const k = diaChave(m.d);
+    itens.forEach((it) => {
+      const k = diaChave(it.d);
       if (k !== dia) {
         dia = k;
-        out.push({ tipo: "dia", rotulo: rotuloDia(m.d), key: `d-${k}` });
+        out.push({ tipo: "dia", rotulo: rotuloDia(it.d), key: `d-${k}` });
       }
-      out.push({ tipo: "msg", m, key: m.id });
+      if ("n" in it) out.push({ tipo: "nota", n: it.n, key: `n-${it.n.id}` });
+      else out.push({ tipo: "msg", m: it.m, key: it.m.id });
     });
     return out;
-  }, [detalhe]);
+  }, [detalhe, notasAtivas]);
 
   const chip = (f: Filtro, label: string) => (
     <button
@@ -466,7 +488,7 @@ export function MaxWhatsApp() {
               <div className="text-4xl">🤖</div>
               <p>Escolha uma conversa à esquerda.</p>
               <p className="text-xs opacity-70">
-                {segundos !== null ? `Atualizado há ${segundos}s` : "Conectando…"} · só leitura
+                {segundos !== null ? `Atualizado há ${segundos}s` : "Conectando…"}
               </p>
             </div>
           ) : (
@@ -517,15 +539,28 @@ export function MaxWhatsApp() {
                         {b.rotulo}
                       </span>
                     </div>
+                  ) : b.tipo === "nota" ? (
+                    <BolhaNota key={b.key} n={b.n} />
                   ) : (
                     <Bolha key={b.key} m={b.m} onImagem={setAmpliada} />
                   )
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-2 border-t border-slate-200 bg-[#f0f2f5] px-3 py-2 text-[11px] text-slate-500 dark:border-white/10 dark:bg-[#202c33] dark:text-zinc-400">
+              <div className="border-t border-slate-200 bg-[#f0f2f5] px-3 pt-2 dark:border-white/10 dark:bg-[#202c33]">
+                <CaixaNota
+                  key={ativa}
+                  contactId={ativa}
+                  onEnviada={(n) => {
+                    if (!ativa) return;
+                    grudadoNoFim.current = true;
+                    setNotas((antes) => ({ id: ativa, lista: [...(antes && antes.id === ativa ? antes.lista : []), n] }));
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 bg-[#f0f2f5] px-3 py-2 text-[11px] text-slate-500 dark:bg-[#202c33] dark:text-zinc-400">
                 <span>
-                  Só leitura: quem responde é o Max.
+                  Quem responde o cliente é o Max; a nota amarela é interna.
                   {detalhe?.escondidas ? ` ${detalhe.escondidas} registro(s) interno(s) do agente escondido(s).` : ""}
                 </span>
                 <span className="flex items-center gap-1">
