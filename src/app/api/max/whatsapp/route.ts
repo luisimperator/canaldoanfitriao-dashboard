@@ -40,7 +40,7 @@ interface LinhaMsg {
   channel: string | null;
   kind: string | null;
   body: string | null;
-  media: { path?: string; mime?: string; name?: string } | null;
+  media: { path?: string; mime?: string; name?: string; play_path?: string } | null;
 }
 
 export async function GET(req: NextRequest) {
@@ -99,8 +99,11 @@ export async function GET(req: NextRequest) {
 
   const visiveis = linhas.filter((m) => !msgInterna(m.body));
 
-  // Links das mídias (bucket privado).
-  const caminhos = visiveis.map((m) => m.media?.path).filter((p): p is string => !!p);
+  // Links das mídias (bucket privado). Áudio do WhatsApp vem em Ogg/Opus, que o
+  // Safari/iPhone não toca (0:00/0:00): quando já tem a cópia M4A (play_path,
+  // gerada pelo conversor do Foley), assina ela.
+  const tocavel = (m: LinhaMsg) => m.media?.play_path || m.media?.path;
+  const caminhos = visiveis.map(tocavel).filter((p): p is string => !!p);
   const links = new Map<string, string>();
   for (let i = 0; i < caminhos.length; i += 200) {
     const { data } = await supabase.storage.from("max-media").createSignedUrls(caminhos.slice(i, i + 200), 3600);
@@ -118,7 +121,7 @@ export async function GET(req: NextRequest) {
       ty,
       tx: l.tx,
       arq: l.arquivos,
-      u: m.media?.path ? links.get(m.media.path) ?? null : null,
+      u: tocavel(m) ? links.get(tocavel(m) as string) ?? null : null,
       nm: m.media?.name ?? null,
     };
   });

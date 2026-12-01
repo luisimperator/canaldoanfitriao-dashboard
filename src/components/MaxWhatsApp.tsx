@@ -59,7 +59,11 @@ function mantemLinks(antes: Detalhe | null, novo: Detalhe): Detalhe {
   return {
     ...novo,
     linksEm: antes.linksEm,
-    msgs: novo.msgs.map((m) => (m.u && velhos.has(m.id) ? { ...m, u: velhos.get(m.id)! } : m)),
+    // Só reaproveita se é o mesmo arquivo (o áudio pode ter ganhado a cópia M4A).
+    msgs: novo.msgs.map((m) => {
+      const v = m.u ? velhos.get(m.id) : undefined;
+      return v && v.split("?")[0] === m.u!.split("?")[0] ? { ...m, u: v } : m;
+    }),
   };
 }
 
