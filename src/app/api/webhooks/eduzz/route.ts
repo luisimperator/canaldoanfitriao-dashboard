@@ -320,6 +320,7 @@ export async function POST(req: NextRequest) {
       produto: product,
       bumps,
       vendedor,
+      sellerId,
       parcelas,
       metodo: typeof data.paymentMethod === "string" ? data.paymentMethod : (data.payment?.method ?? null),
       renovacao,
