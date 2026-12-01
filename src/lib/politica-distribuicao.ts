@@ -46,6 +46,13 @@ export interface ComposicaoVale {
   /** Vendas que ainda não aconteceram, pela premissa da política. */
   vendasNovas: number;
   tmb: number;
+  /** Partes da TMB (migração 0170): saldo parado lá e previsão do retrato que
+   *  o Foley manda do painel da TMB; média dos saques depois do fim da previsão. */
+  tmbSaldo: number;
+  tmbPrevisao: number;
+  tmbMedia: number;
+  /** Quando o Foley mandou o retrato da TMB (null = sem retrato de até 36 h). */
+  tmbRetratoEm: string | null;
   /** Gasto do dia a dia (mediana dos últimos 3 meses). */
   rotina: number;
   /** Contas cadastradas na provisão (Meta, Simples, boletos). */
@@ -69,6 +76,10 @@ export function parseComposicao(j: unknown): ComposicaoVale | null {
     entradasContratadas: n("entradas_contratadas"),
     vendasNovas: n("vendas_novas"),
     tmb: n("tmb"),
+    tmbSaldo: n("tmb_saldo"),
+    tmbPrevisao: n("tmb_previsao"),
+    tmbMedia: n("tmb_media"),
+    tmbRetratoEm: c.tmb_retrato_em ? String(c.tmb_retrato_em) : null,
     rotina: n("rotina"),
     saidasProvisao: n("saidas_provisao"),
     saidasExtras: n("saidas_extras"),
