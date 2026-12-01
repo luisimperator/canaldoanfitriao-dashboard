@@ -97,23 +97,74 @@ async function enviar(assinaturas: Assinatura[], payload: PushPayload): Promise<
   return ok;
 }
 
-/** Manda pra todos os aparelhos que ativaram o aviso no app do painel. */
+/**
+ * Usuários do painel que são vendedores (app_access.seller_id): e-mail →
+ * { id, nome } do vendedor. Eles só recebem aviso das próprias vendas e calls
+ * (Fernando, 01/12: "eles devem receber só notificações de vendas que eles
+ * fizeram"); alertas da empresa não vão pra eles.
+ */
+async function vendedoresDoPainel(): Promise<Map<string, { id: string; nome: string }>> {
+  const admin = getSupabaseAdmin();
+  if (!admin) return new Map();
+  const { data } = await admin
+    .from("app_access")
+    .select("email,seller_id,sellers(name)")
+    .not("seller_id", "is", null);
+  const m = new Map<string, { id: string; nome: string }>();
+  for (const r of (data ?? []) as unknown as { email: string | null; seller_id: string; sellers: { name: string } | null }[]) {
+    if (r.email) m.set(r.email.toLowerCase(), { id: r.seller_id, nome: r.sellers?.name ?? "" });
+  }
+  return m;
+}
+
+const doEmail = (m: Map<string, { id: string; nome: string }>, email: string | null) => m.get((email ?? "").toLowerCase());
+
+/** Manda pra todos os aparelhos que ativaram o aviso no app do painel (menos os dos vendedores). */
 export async function pushParaTodos(payload: PushPayload): Promise<number> {
   const admin = getSupabaseAdmin();
   if (!admin) return 0;
-  const { data } = await admin.from("push_assinaturas").select("id,endpoint,p256dh,auth").eq("canal", "vendas");
-  return enviar((data ?? []) as Assinatura[], payload);
+  const [{ data }, vendedores] = await Promise.all([
+    admin.from("push_assinaturas").select("id,endpoint,p256dh,auth,email").eq("canal", "vendas"),
+    vendedoresDoPainel(),
+  ]);
+  const alvo = ((data ?? []) as (Assinatura & { email: string | null })[]).filter((a) => !doEmail(vendedores, a.email));
+  return enviar(alvo, payload);
+}
+
+/**
+ * Aviso de venda: vendedor logado no painel só recebe as vendas dele; os
+ * demais recebem todas.
+ */
+async function pushDeVenda(payload: PushPayload, sellerId: string | null | undefined): Promise<number> {
+  const admin = getSupabaseAdmin();
+  if (!admin) return 0;
+  const [{ data }, vendedores] = await Promise.all([
+    admin.from("push_assinaturas").select("id,endpoint,p256dh,auth,email").eq("canal", "vendas"),
+    vendedoresDoPainel(),
+  ]);
+  const alvo = ((data ?? []) as (Assinatura & { email: string | null })[]).filter((a) => {
+    const v = doEmail(vendedores, a.email);
+    return !v || (!!sellerId && v.id === sellerId);
+  });
+  return enviar(alvo, payload);
 }
 
 /**
  * Aviso de call: vai pro app Agenda (ícone azul). Quem ainda não instalou o
  * Agenda recebe no app do painel, como antes.
  */
-async function pushDeCall(payload: PushPayload): Promise<number> {
+async function pushDeCall(payload: PushPayload, vendedorDaCall: string | null): Promise<number> {
   const admin = getSupabaseAdmin();
   if (!admin) return 0;
-  const { data } = await admin.from("push_assinaturas").select("id,endpoint,p256dh,auth,email,canal");
-  const todas = (data ?? []) as (Assinatura & { email: string | null; canal: CanalPush })[];
+  const [{ data }, vendedores] = await Promise.all([
+    admin.from("push_assinaturas").select("id,endpoint,p256dh,auth,email,canal"),
+    vendedoresDoPainel(),
+  ]);
+  // Vendedor logado no painel só recebe as calls dele.
+  const todas = ((data ?? []) as (Assinatura & { email: string | null; canal: CanalPush })[]).filter((a) => {
+    const v = doEmail(vendedores, a.email);
+    return !v || (!!vendedorDaCall && !!v.nome && vendedorDaCall.trim().toLowerCase() === v.nome.trim().toLowerCase());
+  });
   const comAgenda = new Set(todas.filter((a) => a.canal === "calls").map((a) => a.email ?? ""));
   return enviar(
     todas.filter((a) => a.canal === "calls" || !comAgenda.has(a.email ?? "")),
@@ -137,6 +188,8 @@ export interface VendaNova {
   valor: number;
   produto: string;
   vendedor?: string | null;
+  /** sellers.id de quem vendeu: vendedor logado no painel só recebe as dele. */
+  sellerId?: string | null;
   /** Em quantas vezes (Eduzz manda em installments); 1 ou vazio = à vista. */
   parcelas?: number | null;
   /** creditCard, pix, bankslip... (paymentMethod da Eduzz). */
@@ -194,7 +247,7 @@ export async function notificarVenda(v: VendaNova): Promise<void> {
     .upsert({ chave: v.chave }, { onConflict: "chave", ignoreDuplicates: true })
     .select("chave");
   if (!nova || nova.length === 0) return;
-  await pushParaTodos({
+  await pushDeVenda({
     // Fernando, 16/11: o preço do produto, não o total com juros (os juros do
     // parcelamento não vêm pra empresa), e em quantas vezes foi.
     title: `${v.renovacao ? "🔁 Renovação" : "💰 Venda nova"} · ${reais(v.valor)}${v.parcelas && v.parcelas > 1 ? ` em ${v.parcelas}x` : ""}`,
@@ -203,7 +256,7 @@ export async function notificarVenda(v: VendaNova): Promise<void> {
       .join(" · "),
     url: "/vendas",
     tag: v.chave,
-  });
+  }, v.sellerId);
 }
 
 export interface CallNova {
@@ -247,5 +300,5 @@ export async function notificarCall(c: CallNova): Promise<void> {
     tag: chave,
     icon: "/icon-call-192.png",
     badge: "/icon-call-badge.png",
-  });
+  }, c.vendedor);
 }
