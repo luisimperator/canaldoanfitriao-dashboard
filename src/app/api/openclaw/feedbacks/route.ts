@@ -27,9 +27,14 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
+// Desde 01/12 quem entrega é o Foley, pelo número dele (Fernando, opção a: o
+// número antigo do Max foi banido). Ele usa /api/foley/feedbacks, que é esta
+// mesma rota, com o token dele (FOLEY_API_TOKEN).
 function autorizado(req: NextRequest): boolean {
-  const token = process.env.OPENCLAW_FEEDBACK_TOKEN;
-  return Boolean(token) && req.headers.get("authorization") === `Bearer ${token}`;
+  const auth = req.headers.get("authorization");
+  return [process.env.OPENCLAW_FEEDBACK_TOKEN, process.env.FOLEY_API_TOKEN].some(
+    (t) => Boolean(t) && auth === `Bearer ${t}`
+  );
 }
 
 type Vendedor = { nome: string; email?: string | null; whatsapp?: string | null };
@@ -176,7 +181,7 @@ export async function POST(req: NextRequest) {
     status === "enviado"
       ? grupo
         ? { entregue_grupo_em: atual.entregue_grupo_em ?? agora, entrega_grupo_detalhe: detalhe, atualizado_em: agora }
-        : { entregue_em: atual.entregue_em ?? agora, entregue_por: "openclaw", entrega_detalhe: detalhe, atualizado_em: agora }
+        : { entregue_em: atual.entregue_em ?? agora, entregue_por: req.headers.get("authorization") === `Bearer ${process.env.FOLEY_API_TOKEN}` ? "foley" : "openclaw", entrega_detalhe: detalhe, atualizado_em: agora }
       : grupo
         ? { entrega_grupo_detalhe: `erro: ${detalhe ?? "sem detalhe"}`, atualizado_em: agora }
         : { entrega_detalhe: `erro: ${detalhe ?? "sem detalhe"}`, atualizado_em: agora };
