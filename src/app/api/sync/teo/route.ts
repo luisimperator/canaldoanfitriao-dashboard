@@ -2329,7 +2329,11 @@ const MOTIVO_HUMANO_FALA: Record<string, string> = {
 
 const NOTA_TENTATIVAS = 5;
 
+// Login do painel → nome de quem escreveu a nota (o do Fernando é o e-mail luis.imperator).
+const AUTORES_NOTA: Record<string, string> = { "luis.imperator@gmail.com": "Fernando", "fernando@heavydrops.com.br": "Fernando" };
+
 function quemDaNota(autor: string): string {
+  if (AUTORES_NOTA[autor.toLowerCase()]) return AUTORES_NOTA[autor.toLowerCase()];
   const nome = autor.split("@")[0].replace(/[._-]+/g, " ").trim();
   return nome ? nome.charAt(0).toUpperCase() + nome.slice(1) : "a equipe";
 }

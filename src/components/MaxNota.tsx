@@ -101,6 +101,8 @@ function hora(iso: string): string {
 }
 
 function quem(email: string): string {
+  const e = email.toLowerCase();
+  if (e === "luis.imperator@gmail.com" || e === "fernando@heavydrops.com.br") return "Fernando";
   return email.split("@")[0];
 }
 
