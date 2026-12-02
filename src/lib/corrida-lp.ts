@@ -27,9 +27,9 @@ export function corridaHtml(checkout: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Corre Anfitrião · 12/12/2026 · Canal do Anfitrião</title>
-<meta name="description" content="Bora correr 5 km para fechar o ano de 2026 e tomar um café da manhã juntos. Ingresso: R$ 147,00, com camiseta e café da manhã. À parte, cada participante contribui com 1 kg de alimento não perecível, doado para o programa Chá do Padre da Paróquia São Francisco de Assis. 12/12, 7h, Campus da USP.">
+<meta name="description" content="Bora correr 5 km para fechar o ano de 2026 e tomar um café da manhã juntos. Ingresso: R$ 147,00, com camiseta e café da manhã. À parte, cada participante leva uma doação (1 kg de alimento, uma toalha, roupa de cama ou item de higiene) para o programa Chá do Padre da Paróquia São Francisco de Assis. 12/12, 7h, Campus da USP.">
 <meta property="og:title" content="Corre Anfitrião · 12/12/2026">
-<meta property="og:description" content="5 km pra fechar 2026 e café da manhã juntos. Ingresso: R$ 147,00, com camiseta e café da manhã. E 1 kg de alimento não perecível pro programa Chá do Padre. Campus da USP, 7h. 100 vagas.">
+<meta property="og:description" content="5 km pra fechar 2026 e café da manhã juntos. Ingresso: R$ 147,00, com camiseta e café da manhã. E uma doação pro programa Chá do Padre. Campus da USP, 7h. 100 vagas.">
 <meta property="og:image" content="https://link.canaldoanfitriao.com.br/lp/corrida/og-v5.jpg">
 <meta name="theme-color" content="#f6f6f6">
 <link rel="icon" href="/icon-192.png">
@@ -240,7 +240,7 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
     </h2>
 
     <h1 class="rv" style="--d:.14s">5 km pra <span class="c">fechar 2026</span> juntos.</h1>
-    <p class="lead rv" style="--d:.2s">Bora correr 5 km para fechar o ano de 2026 e tomar um café da manhã juntos. E, de quebra, ajudar pessoas em situação de rua: cada participante leva 1 kg de alimento não perecível para o programa Chá do Padre da Paróquia São Francisco de Assis.</p>
+    <p class="lead rv" style="--d:.2s">Bora correr 5 km para fechar o ano de 2026 e tomar um café da manhã juntos. E, de quebra, ajudar pessoas em situação de rua: cada participante leva uma doação (1 kg de alimento, uma toalha, roupa de cama ou item de higiene) para o programa Chá do Padre da Paróquia São Francisco de Assis.</p>
 
     <div class="stats">
       <div class="stat rv" style="--d:.26s"><div class="n">12/12<small>/2026</small></div><div class="l">Data</div></div>
@@ -250,7 +250,7 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
     </div>
 
     <div class="acao rv" style="--d:.44s">
-      <span class="preco"><b>R$ 147,00</b>Ingresso · + 1 kg de alimento pra doação</span>
+      <span class="preco"><b>R$ 147,00</b>Ingresso · + 1 item pra doação</span>
       <a class="btn" id="comprar" href="${attr(checkout)}">Comprar agora <i>→</i></a>
       <span class="vagas"><b>100 participantes</b>Vagas limitadas</span>
     </div>
@@ -264,7 +264,7 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
         <source media="(max-width:960px)" srcset="/lp/corrida/foto-v5-celular.webp">
         <img src="/lp/corrida/foto-v5.webp" alt="Rômulo Villela e Zilli, da E-Corpus Assessoria Esportiva, no campus da USP" width="1126" height="1397" fetchpriority="high">
       </picture>
-      <span class="tag"><b>Rômulo Villela</b>com o treinador da E-Corpus</span>
+      <span class="tag"><b>Rômulo Villela</b>com o Fernando Zilli</span>
       <svg class="selo-giro" viewBox="0 0 200 200" aria-hidden="true">
         <defs><path id="anelp" d="M100,100 m-74,0 a74,74 0 1,1 148,0 a74,74 0 1,1 -148,0"/></defs>
         <circle cx="100" cy="100" r="98" fill="#1c1c1c"/>
@@ -304,8 +304,8 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
     <div class="doa rv" style="--d:.1s">
       <span class="mark" aria-hidden="true">🤝</span>
       <div class="k">Sua doação</div>
-      <div class="v">1 kg de alimento não perecível</div>
-      <p>Além do ingresso, cada participante contribui com 1 kg de alimento, que será doado para o programa Chá do Padre da Paróquia São Francisco de Assis, para pessoas em situação de rua.</p>
+      <div class="v">1 kg de alimento ou um item pra doar</div>
+      <p>Além do ingresso, cada participante leva uma doação: 1 kg de alimento não perecível, uma toalha, uma roupa de cama ou um item de higiene pessoal (pasta de dente, escova, sabonete). Tudo vai para o programa Chá do Padre da Paróquia São Francisco de Assis, para pessoas em situação de rua.</p>
     </div>
     <div class="card sefras-card rv dir" style="--d:.2s">
       <a class="logo" href="https://www.sefras.org.br/" target="_blank" rel="noopener" aria-label="Sefras – Ação Social Franciscana (abre em nova aba)"><img src="/lp/corrida/sefras.webp" alt="Sefras – Ação Social Franciscana" width="240" height="55" loading="lazy"></a>
