@@ -1,5 +1,6 @@
 "use client";
 
+import { teclaEnvio } from "@/components/PainelEnvio";
 import { useState } from "react";
 
 // Nota pro agente (WhatsApp do Max e WhatsApp do Téo): balão amarelo interno
@@ -208,9 +209,7 @@ export function CaixaNota({
       <textarea
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) enviar();
-        }}
+        onKeyDown={(e) => teclaEnvio(e, setTexto, enviar)}
         rows={3}
         maxLength={4000}
         autoFocus
