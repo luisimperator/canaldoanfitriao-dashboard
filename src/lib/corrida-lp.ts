@@ -30,14 +30,14 @@ export function corridaHtml(checkout: string): string {
 <meta name="description" content="Bora correr 5 km para fechar o ano de 2026 e tomar um café da manhã juntos. Ingresso: R$ 147,00, com camiseta e café da manhã. À parte, cada participante contribui com 1 kg de alimento não perecível, doado para o programa Chá do Padre da Paróquia São Francisco de Assis. 12/12, 7h, Campus da USP.">
 <meta property="og:title" content="Corre Anfitrião · 12/12/2026">
 <meta property="og:description" content="5 km pra fechar 2026 e café da manhã juntos. Ingresso: R$ 147,00, com camiseta e café da manhã. E 1 kg de alimento não perecível pro programa Chá do Padre. Campus da USP, 7h. 100 vagas.">
-<meta property="og:image" content="https://link.canaldoanfitriao.com.br/lp/corrida/og-v4.jpg">
+<meta property="og:image" content="https://link.canaldoanfitriao.com.br/lp/corrida/og-v5.jpg">
 <meta name="theme-color" content="#f6f6f6">
 <link rel="icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,500;0,600;0,700;0,800;1,800&family=Raleway:wght@400;500;600;700&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="/lp/corrida/foto-v4.webp" media="(min-width:961px)">
-<link rel="preload" as="image" href="/lp/corrida/foto-v4-celular.webp" media="(max-width:960px)">
+<link rel="preload" as="image" href="/lp/corrida/foto-v5.webp" media="(min-width:961px)">
+<link rel="preload" as="image" href="/lp/corrida/foto-v5-celular.webp" media="(max-width:960px)">
 <script>document.documentElement.className+=' js'</script>
 <style>
 :root{
@@ -261,8 +261,8 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
     <span class="blob2 rv" style="--d:.3s" aria-hidden="true"></span>
     <div class="moldura rv pop" style="--d:.16s">
       <picture>
-        <source media="(max-width:960px)" srcset="/lp/corrida/foto-v4-celular.webp">
-        <img src="/lp/corrida/foto-v4.webp" alt="Rômulo Villela e o treinador da E-Corpus Assessoria Esportiva em roupa de corrida no campus" width="1126" height="1397" fetchpriority="high">
+        <source media="(max-width:960px)" srcset="/lp/corrida/foto-v5-celular.webp">
+        <img src="/lp/corrida/foto-v5.webp" alt="Rômulo Villela e Zilli, da E-Corpus Assessoria Esportiva, no campus da USP" width="1126" height="1397" fetchpriority="high">
       </picture>
       <span class="tag"><b>Rômulo Villela</b>com o treinador da E-Corpus</span>
       <svg class="selo-giro" viewBox="0 0 200 200" aria-hidden="true">
