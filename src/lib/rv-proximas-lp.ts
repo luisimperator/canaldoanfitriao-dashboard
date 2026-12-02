@@ -23,6 +23,7 @@ export const GRAVACOES: Gravacao[] = [
   { slug: "rv-pedro", data: "2026-12-09", hora: "14h00", nome: "Pedro Siqueira", cidade: "Poços de Caldas · MG", local: "Intelecto Stays", foto: "/lp/rv-pedro/topo.webp", fotoAlt: "Sala integrada do apartamento da Intelecto" },
   { slug: "rv-marcia", data: "2027-01-13", hora: "14h00", nome: "Marcia Taveira", cidade: "Águas de Lindóia · SP", local: "Imóvel a definir", foto: "/lp/rv-marcia/topo.webp", fotoAlt: "Cabana domo em Águas de Lindóia" },
   { slug: "rv-natalia", data: "2027-02-19", hora: "14h00", nome: "Natália Rocha e Karine", cidade: "Búzios · RJ", local: "Búzios Hosting", foto: "/lp/rv-natalia/topo.webp", fotoAlt: "Vista aérea de Geribá, em Búzios" },
+  { slug: "rv-vidaboa", data: "2027-03-10", hora: "13h00", nome: "Ana e Vick", cidade: "Ubatuba · SP", local: "Vidaboa Ubatuba Flats", foto: "/lp/rv-vidaboa/topo.webp", fotoAlt: "Fachada do Vidaboa Ubatuba Flats, na Praia do Lázaro" },
 ];
 
 const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
