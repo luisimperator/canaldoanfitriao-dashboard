@@ -177,9 +177,12 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
 }
 /* celular e tablet: foto em cima */
 @media (max-width:960px){
-  .hero .wrap{grid-template-columns:1fr;min-height:0;gap:8px;padding-top:16px}
-  .foto{order:-1;padding:30px 6px 30px}
-  .moldura{width:min(92vw,480px)}
+  .hero .wrap{grid-template-columns:1fr;min-height:0;gap:12px;padding-top:16px}
+  .txt{display:contents}
+  .txt>h2{order:-4}
+  .txt>h1{order:-3;margin-top:2px}
+  .foto{order:-2;padding:22px 6px 26px}
+  .moldura{width:min(86vw,430px)}
   .moldura .tag{left:2%;bottom:15%;padding:7px 14px 8px;font-size:11px}
   .moldura .tag b{font-size:13.5px}
   .selo-giro{width:84px;height:84px;top:-18px;right:-4px}
@@ -189,7 +192,7 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
   .parceria img{height:40px}
   .parceria p{font-size:10px}
   .parceria p b{font-size:14px}
-  .topo{order:-3}
+  .topo{order:-5}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .acao{flex-direction:column;align-items:stretch;gap:12px;text-align:center}
   .btn{font-size:18px;padding:19px 20px}
