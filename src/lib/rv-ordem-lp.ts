@@ -363,6 +363,7 @@ ${RV_NAV_CSS}
 .grade .f{position:relative;overflow:hidden;background:#1d1a1f}
 .grade .f0{grid-row:1/3}
 .grade.g3{grid-template-columns:2fr 1fr}
+.grade.g1{grid-template-columns:1fr;grid-template-rows:1fr}
 .grade img{width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.2,.8,.2,1),filter .3s}
 .grade .f:hover img{transform:scale(1.04);filter:brightness(.92)}
 .todas{position:absolute;right:14px;bottom:14px;display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:700;text-decoration:none;color:var(--noite);background:#fff;border:1px solid #222;border-radius:9px;padding:7px 13px;box-shadow:0 6px 18px -8px rgba(0,0,0,.6)}
@@ -429,6 +430,7 @@ ${RV_NAV_CSS}
   .grade{grid-template-columns:1fr 1fr;grid-template-rows:2fr 1fr 1fr;height:auto;aspect-ratio:3/4}
   .grade .f0{grid-row:auto;grid-column:1/3}
   .grade.g3{grid-template-rows:2fr 1fr;aspect-ratio:4/3}
+  .grade.g1{grid-template-rows:1fr;aspect-ratio:16/9}
   .casa-info{grid-template-columns:1fr}
   .mapa-box{grid-template-columns:1fr}
   .pino .et{font-size:11px;padding:5px 9px}

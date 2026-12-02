@@ -21,7 +21,9 @@ export const GRAVACOES: Gravacao[] = [
   { slug: "rv-priscila", data: "2026-12-02", hora: "13h30", nome: "Priscila Araujo", cidade: "Rio de Janeiro · RJ", local: "Vidigal · 3 casas", foto: "/lp/rv-priscila/topo.webp", fotoAlt: "Terraço com hidro e vista para o mar, no Vidigal" },
   { slug: "rv-tiago", data: "2026-12-07", hora: "13h00", nome: "Tiago Bueno Diniz", cidade: "Local a definir", local: "Host Gestão", foto: "/lp/rv-tiago/topo.webp", fotoAlt: "Escritório da Host Gestão" },
   { slug: "rv-pedro", data: "2026-12-09", hora: "14h00", nome: "Pedro Siqueira", cidade: "Poços de Caldas · MG", local: "Intelecto Stays", foto: "/lp/rv-pedro/topo.webp", fotoAlt: "Sala integrada do apartamento da Intelecto" },
+  { slug: "rv-marcia", data: "2027-01-13", hora: "14h00", nome: "Marcia Taveira", cidade: "Águas de Lindóia · SP", local: "Imóvel a definir", foto: "/lp/rv-marcia/topo.webp", fotoAlt: "Cabana domo em Águas de Lindóia" },
   { slug: "rv-natalia", data: "2027-02-19", hora: "14h00", nome: "Natália Rocha e Karine", cidade: "Búzios · RJ", local: "Búzios Hosting", foto: "/lp/rv-natalia/topo.webp", fotoAlt: "Vista aérea de Geribá, em Búzios" },
+  { slug: "rv-vidaboa", data: "2027-03-10", hora: "13h00", nome: "Ana e Vick", cidade: "Ubatuba · SP", local: "Vidaboa Ubatuba Flats", foto: "/lp/rv-vidaboa/topo.webp", fotoAlt: "Fachada do Vidaboa Ubatuba Flats, na Praia do Lázaro" },
 ];
 
 const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
