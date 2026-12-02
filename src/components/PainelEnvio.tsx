@@ -9,6 +9,28 @@ export type { EnvioPainel };
 // e o balão da mensagem que alguém da equipe mandou, com o nome de quem mandou.
 // A rota (api) responde GET ?contact=ID&janela=1 → {janela} e POST {contact, texto}.
 
+// Enter envia; Ctrl+Enter (ou Shift+Enter) quebra a linha (Fernando, 02/12).
+export function teclaEnvio(
+  e: React.KeyboardEvent<HTMLTextAreaElement>,
+  setTexto: (t: string) => void,
+  enviar: () => void
+) {
+  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey || e.shiftKey) {
+    const el = e.currentTarget;
+    const ini = el.selectionStart ?? el.value.length;
+    const fim = el.selectionEnd ?? ini;
+    const novo = el.value.slice(0, ini) + "\n" + el.value.slice(fim);
+    setTexto(novo);
+    requestAnimationFrame(() => {
+      el.selectionStart = el.selectionEnd = ini + 1;
+    });
+    return;
+  }
+  enviar();
+}
+
 const TZ = "America/Sao_Paulo";
 function hora(iso: string): string {
   return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
@@ -140,13 +162,22 @@ export function CaixaEnvio({
           setTexto(e.target.value);
           setConfirmando(false);
         }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && pode) setConfirmando(true);
-        }}
+        onKeyDown={(e) =>
+          teclaEnvio(
+            e,
+            (t) => {
+              setTexto(t);
+              setConfirmando(false);
+            },
+            () => {
+              if (pode) enviar();
+            }
+          )
+        }
         rows={2}
         maxLength={4000}
         disabled={!aberta || enviando}
-        placeholder={aberta ? `Mensagem pra ${nomeCliente} (só texto)` : "Envio desligado"}
+        placeholder={aberta ? `Mensagem pra ${nomeCliente} (Enter envia · Ctrl+Enter quebra linha)` : "Envio desligado"}
         className="w-full resize-y rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 disabled:opacity-50 dark:border-white/10 dark:bg-[#202c33] dark:text-zinc-100"
       />
       {erro && <p className="text-[11px] text-rose-600 dark:text-rose-400">Não saiu: {erro}</p>}
