@@ -155,6 +155,20 @@ export async function proxy(request: NextRequest) {
   if (pathname === "/agenda.webmanifest" || pathname === "/apple-touch-icon-agenda.png" || pathname.startsWith("/icon-agenda-")) {
     return NextResponse.next();
   }
+  // Manifesto, ícones e service worker do app do painel: o navegador busca
+  // sem cookie ao oferecer "Instalar app" (Foley, 02/12: o Breno não
+  // conseguia instalar no Android porque o manifesto caía no login).
+  if (
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/sw.js" ||
+    pathname === "/favicon.ico" ||
+    pathname === "/icon.png" ||
+    pathname === "/apple-touch-icon.png" ||
+    pathname === "/apple-icon.png" ||
+    /^\/icon-[a-z0-9-]+\.png$/.test(pathname)
+  ) {
+    return NextResponse.next();
+  }
   // Redirect curto dos QR codes/links: público (é escaneado por qualquer um,
   // antes de virar lead). Valida o slug por conta própria.
   if (pathname.startsWith("/r/")) {
