@@ -27,9 +27,9 @@ export function corridaHtml(checkout: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Corre Anfitrião · 12/12/2026 · Canal do Anfitrião</title>
-<meta name="description" content="Bora correr 5 km para fechar o ano de 2026, tomar um café da manhã juntos e ajudar pessoas em situação de rua. Ingresso: R$ 147,00 + 1 kg de alimento não perecível, que será doado para o programa Chá do Padre da Paróquia São Francisco de Assis. 12/12, 7h, Campus da USP.">
+<meta name="description" content="Bora correr 5 km para fechar o ano de 2026 e tomar um café da manhã juntos. Ingresso: R$ 147,00, com camiseta e café da manhã. À parte, cada participante contribui com 1 kg de alimento não perecível, doado para o programa Chá do Padre da Paróquia São Francisco de Assis. 12/12, 7h, Campus da USP.">
 <meta property="og:title" content="Corre Anfitrião · 12/12/2026">
-<meta property="og:description" content="5 km pra fechar 2026 e café da manhã juntos. Ingresso: R$ 147,00 + 1 kg de alimento não perecível, doado para o programa Chá do Padre da Paróquia São Francisco de Assis. Campus da USP, 7h. 100 vagas.">
+<meta property="og:description" content="5 km pra fechar 2026 e café da manhã juntos. Ingresso: R$ 147,00, com camiseta e café da manhã. E 1 kg de alimento não perecível pro programa Chá do Padre. Campus da USP, 7h. 100 vagas.">
 <meta property="og:image" content="https://link.canaldoanfitriao.com.br/lp/corrida/og-v4.jpg">
 <meta name="theme-color" content="#f6f6f6">
 <link rel="icon" href="/icon-192.png">
@@ -116,6 +116,7 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
 /* ===== seções ===== */
 .sec{padding:clamp(56px,9vh,104px) 0}
 .sec h2{font-size:clamp(32px,3.6vw,54px);margin-top:16px}
+.sec .lead.sub{margin-top:14px}
 .inc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:40px}
 .ncard{padding:30px 30px 32px;min-height:230px;display:flex;flex-direction:column;justify-content:space-between;gap:24px}
 .ncard .top{display:flex;justify-content:space-between;align-items:flex-start}
@@ -239,7 +240,7 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
     </h2>
 
     <h1 class="rv" style="--d:.14s">5 km pra <span class="c">fechar 2026</span> juntos.</h1>
-    <p class="lead rv" style="--d:.2s">Bora correr 5 km para fechar o ano de 2026, tomar um café da manhã juntos e ajudar com um quilo de alimento não perecível para pessoas em situação de rua, doado para o programa Chá do Padre da Paróquia São Francisco de Assis.</p>
+    <p class="lead rv" style="--d:.2s">Bora correr 5 km para fechar o ano de 2026 e tomar um café da manhã juntos. E, de quebra, ajudar pessoas em situação de rua: cada participante leva 1 kg de alimento não perecível para o programa Chá do Padre da Paróquia São Francisco de Assis.</p>
 
     <div class="stats">
       <div class="stat rv" style="--d:.26s"><div class="n">12/12<small>/2026</small></div><div class="l">Data</div></div>
@@ -249,7 +250,7 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
     </div>
 
     <div class="acao rv" style="--d:.44s">
-      <span class="preco"><b>R$ 147,00</b>+ 1 kg de alimento</span>
+      <span class="preco"><b>R$ 147,00</b>Ingresso · + 1 kg de alimento pra doação</span>
       <a class="btn" id="comprar" href="${attr(checkout)}">Comprar agora <i>→</i></a>
       <span class="vagas"><b>100 participantes</b>Vagas limitadas</span>
     </div>
@@ -284,8 +285,9 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
 
 <section class="sec">
  <div class="wrap">
-  <span class="pill rv">Corre Anfitrião</span>
-  <h2 class="rv" style="--d:.06s">O que está <span class="c">incluso</span></h2>
+  <span class="pill rv">Ingresso · R$ 147,00</span>
+  <h2 class="rv" style="--d:.06s">O que o ingresso <span class="c">inclui</span></h2>
+  <p class="lead rv sub" style="--d:.08s">Com o ingresso de R$ 147,00 você participa da corrida de 5 km e leva:</p>
   <div class="inc">
     <div class="card ncard rv" style="--d:.1s"><div class="top"><span class="n">01</span><span class="ico">☕</span></div><div class="w">Café da manhã</div></div>
     <div class="card ncard rv" style="--d:.2s"><div class="top"><span class="n">02</span><span class="ico">👕</span></div><div class="w">Camiseta de corrida do Canal do Anfitrião</div></div>
@@ -296,14 +298,14 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
 
 <section class="sec" style="padding-top:0">
  <div class="wrap">
-  <span class="pill rv">Ingresso</span>
+  <span class="pill rv">Doação · à parte do ingresso</span>
   <h2 class="rv" style="--d:.06s">Programa <span class="c">Chá do Padre</span></h2>
   <div class="ingresso">
     <div class="doa rv" style="--d:.1s">
       <span class="mark" aria-hidden="true">🤝</span>
-      <div class="k">Ingresso</div>
-      <div class="v">R$ 147,00 + 1 kg de alimento não perecível</div>
-      <p>que será doado para o programa Chá do Padre da Paróquia São Francisco de Assis.</p>
+      <div class="k">Sua doação</div>
+      <div class="v">1 kg de alimento não perecível</div>
+      <p>Além do ingresso, cada participante contribui com 1 kg de alimento, que será doado para o programa Chá do Padre da Paróquia São Francisco de Assis, para pessoas em situação de rua.</p>
     </div>
     <div class="card sefras-card rv dir" style="--d:.2s">
       <a class="logo" href="https://www.sefras.org.br/" target="_blank" rel="noopener" aria-label="Sefras – Ação Social Franciscana (abre em nova aba)"><img src="/lp/corrida/sefras.webp" alt="Sefras – Ação Social Franciscana" width="240" height="55" loading="lazy"></a>
