@@ -582,6 +582,7 @@ export function MaxWhatsApp() {
                 <CaixaEnvio
                   key={ativa}
                   api="/api/max/enviar"
+                  modelosApi="/api/max/modelos"
                   agente="Max"
                   contactId={ativa}
                   nomeCliente={nomeAtivo || "o cliente"}

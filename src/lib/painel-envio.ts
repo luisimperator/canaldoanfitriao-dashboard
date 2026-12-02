@@ -44,7 +44,7 @@ export interface RespostaPonte {
 
 export async function chamarPonteMax(
   supabase: SupabaseClient,
-  rota: "/painel/janela" | "/painel/enviar",
+  rota: "/painel/janela" | "/painel/enviar" | "/painel/modelos" | "/painel/modelo",
   corpo: Record<string, unknown>
 ): Promise<RespostaPonte> {
   const { data, error } = await supabase.rpc("max_ponte_config");
