@@ -105,7 +105,7 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
 .moldura picture,.moldura img{display:block;width:100%;height:auto}
 .moldura img{aspect-ratio:1126/1297;filter:drop-shadow(0 18px 26px rgba(17,24,39,.22))}
 .moldura .tag{position:absolute;left:3%;bottom:15%;display:flex;flex-direction:column;gap:2px;padding:9px 18px 10px;border-radius:16px;background:var(--coral);color:#fff;box-shadow:var(--shadow-coral);font-family:var(--label);font-size:12.5px;letter-spacing:.08em;line-height:1.25}
-.moldura .tag b{font-family:var(--title);font-size:15px;letter-spacing:.02em;font-weight:700}
+.moldura .tag b{font-family:var(--title);font-size:15px;letter-spacing:0;font-weight:700}
 .selo-giro{position:absolute;z-index:2;top:-14px;right:-26px;width:126px;height:126px;filter:drop-shadow(0 12px 22px rgba(0,0,0,.25))}
 .selo-giro .anel{transform-origin:50% 50%;animation:gira 22s linear infinite}
 @keyframes gira{to{transform:rotate(360deg)}}
@@ -113,7 +113,7 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
 .parceria img{height:56px;width:auto}
 .parceria .div{width:1px;align-self:stretch;background:var(--line)}
 .parceria p{margin:0;font-family:var(--label);font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--teal);line-height:1.3}
-.parceria p b{display:block;font-family:var(--title);font-size:17px;letter-spacing:-.01em;text-transform:none;color:var(--ink)}
+.parceria p b{display:block;font-family:var(--title);font-size:17px;letter-spacing:0;text-transform:none;color:var(--ink)}
 
 /* ===== seções ===== */
 .sec{padding:clamp(56px,9vh,104px) 0}
