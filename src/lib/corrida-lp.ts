@@ -1,6 +1,7 @@
 // LP da corrida "Corre Anfitrião" (12/12/2026, Campus da USP, parceria E-Corpus):
 // link.canaldoanfitriao.com.br/corrida-anfitriao (/corrida redireciona pra cá).
 // Página estática; imagens em public/lp/corrida/.
+import { PIXEL_PADRAO } from "@/lib/imersao-lp";
 
 // Link do botão "Comprar agora": ÚNICO lugar pra trocar. O produto na Eduzz
 // ainda não existe (falta o preço); enquanto isso o botão aponta pra "#".
@@ -168,6 +169,8 @@ h1 .serif{font-size:1.12em;letter-spacing:-.01em}
 }
 @media (max-width:380px){.quando b{font-size:16px}.inclui li{font-size:13px}}
 </style>
+<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',"${PIXEL_PADRAO}");fbq('track','PageView');</script>
+<noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=${PIXEL_PADRAO}&ev=PageView&noscript=1"></noscript>
 </head>
 <body>
 <main class="dobra">
@@ -263,6 +266,14 @@ h1 .serif{font-size:1.12em;letter-spacing:-.01em}
     <span>Canal do Anfitrião · Parceria oficial E-Corpus Assessoria Esportiva</span>
   </footer>
 </main>
+<script>
+/* rastreamento: os parâmetros do anúncio (utm_*, fbclid etc.) vão pro botão de compra. O InitiateCheckout NÃO sai daqui: vem só do checkout da Eduzz (mesmo pixel), senão a Meta conta em dobro */
+(function(){
+var q=[];try{new URLSearchParams(location.search).forEach(function(v,k){v=v.trim();if(v)q.push([k,v])})}catch(e){}
+var a=document.getElementById('comprar');if(!a||!q.length)return;
+try{var u=new URL(a.href,location.href);if(u.origin===location.origin)return;q.forEach(function(p){if(!u.searchParams.has(p[0]))u.searchParams.set(p[0],p[1])});a.href=u.toString()}catch(e){}
+})();
+</script>
 </body>
 </html>
 `;
