@@ -123,6 +123,7 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
 .ncard .n{font-family:var(--title);font-weight:700;font-size:64px;line-height:1;color:var(--coral)}
 .ico{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;background:var(--coral-wash);font-size:28px}
 .ncard:nth-child(2) .ico{background:var(--teal-wash)}
+.ico .tee{width:34px;height:34px;display:block}
 .ncard .w{font-family:var(--title);font-weight:600;font-size:clamp(22px,1.8vw,27px);line-height:1.18;color:var(--ink)}
 
 .ingresso{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;margin-top:40px}
@@ -198,6 +199,7 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
   .ncard .top{flex:none;gap:12px;align-items:center}
   .ncard .n{font-size:34px;width:46px}
   .ico{width:46px;height:46px;font-size:22px;border-radius:14px}
+  .ico .tee{width:27px;height:27px}
   .ncard .w{font-size:19px}
   .ingresso,.local{grid-template-columns:1fr;gap:14px;margin-top:28px}
   .doa{padding:28px 24px 30px}
@@ -290,7 +292,7 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
   <p class="lead rv sub" style="--d:.08s">Com o ingresso de R$ 147,00 você participa da corrida de 5 km e leva:</p>
   <div class="inc">
     <div class="card ncard rv" style="--d:.1s"><div class="top"><span class="n">01</span><span class="ico">☕</span></div><div class="w">Café da manhã</div></div>
-    <div class="card ncard rv" style="--d:.2s"><div class="top"><span class="n">02</span><span class="ico">👕</span></div><div class="w">Camiseta de corrida do Canal do Anfitrião</div></div>
+    <div class="card ncard rv" style="--d:.2s"><div class="top"><span class="n">02</span><span class="ico"><svg class="tee" viewBox="0 0 64 64" aria-hidden="true"><path d="M22 8 L10 14 L3 27 L13 32 L16 26 L16 57 L48 57 L48 26 L51 32 L61 27 L54 14 L42 8 C40 13 36 16 32 16 C28 16 24 13 22 8 Z" fill="#1d1d1f"/><path d="M38.5 23.5 l1.1 2.3 2.5.3-1.8 1.7.5 2.5-2.3-1.2-2.3 1.2.5-2.5-1.8-1.7 2.5-.3z" fill="#fff"/></svg></span></div><div class="w">Camiseta de corrida do Canal do Anfitrião</div></div>
     <div class="card ncard rv" style="--d:.3s"><div class="top"><span class="n">03</span><span class="ico">💬</span></div><div class="w">Bate-papo entre anfitriões</div></div>
   </div>
  </div>
