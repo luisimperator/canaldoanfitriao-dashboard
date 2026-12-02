@@ -36,8 +36,8 @@ export function corridaHtml(checkout: string): string {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,500;0,600;0,700;0,800;1,800&family=Raleway:wght@400;500;600;700&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="/lp/corrida/foto-v7.webp" media="(min-width:961px)">
-<link rel="preload" as="image" href="/lp/corrida/foto-v7-celular.webp" media="(max-width:960px)">
+<link rel="preload" as="image" href="/lp/corrida/foto-v8.webp" media="(min-width:961px)">
+<link rel="preload" as="image" href="/lp/corrida/foto-v8-celular.webp" media="(max-width:960px)">
 <script>document.documentElement.className+=' js'</script>
 <style>
 :root{
@@ -96,18 +96,20 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
 .vagas{font-family:var(--label);font-size:13px;letter-spacing:.06em;color:var(--muted);line-height:1.3}
 .vagas b{display:block;font-family:var(--title);color:var(--ink);font-size:16px;letter-spacing:0}
 
-/* foto: moldura inclinada + círculos coral/teal (slide do Rômulo no deck) */
-.foto{position:relative;display:flex;justify-content:center;align-items:center;min-width:0;padding:30px 10px 60px}
-.blob{position:absolute;right:-12%;bottom:-6%;width:78%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 40%,var(--coral),var(--coral-dark));opacity:.95}
-.blob2{position:absolute;left:-2%;top:8%;width:22%;aspect-ratio:1;border-radius:50%;background:var(--teal);opacity:.9}
-.moldura{position:relative;z-index:1;width:min(100%,600px,calc((100svh - 120px) * .806));padding:12px;background:#fff;border-radius:30px;box-shadow:0 34px 70px -20px rgba(17,24,39,.35);transform:rotate(2deg)}
-.moldura picture,.moldura img{display:block;width:100%;height:auto;aspect-ratio:1126/1397;object-fit:cover;border-radius:20px}
-.moldura .tag{position:absolute;left:30px;bottom:30px;display:flex;flex-direction:column;gap:2px;padding:9px 18px 10px;border-radius:16px;background:var(--coral);color:#fff;box-shadow:var(--shadow-coral);font-family:var(--label);font-size:12.5px;letter-spacing:.08em;line-height:1.25}
+/* foto: recorte com fundo transparente solto na frente dos círculos coral/teal (v8) */
+.foto{position:relative;display:flex;justify-content:center;align-items:flex-end;min-width:0;padding:40px 10px 40px}
+.blob{position:absolute;left:50%;top:46%;width:min(92%,560px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 40%,var(--coral),var(--coral-dark));opacity:.95;translate:-50% -50%}
+.blob2{position:absolute;left:2%;top:9%;width:24%;aspect-ratio:1;border-radius:50%;background:var(--teal);opacity:.9}
+.moldura{position:relative;z-index:1;width:min(100%,620px,calc((100svh - 130px) * .868))}
+.moldura:before{content:"";position:absolute;left:8%;right:8%;bottom:1%;height:9%;border-radius:50%;background:radial-gradient(closest-side,rgba(17,24,39,.32),rgba(17,24,39,0));filter:blur(6px);z-index:-1}
+.moldura picture,.moldura img{display:block;width:100%;height:auto}
+.moldura img{aspect-ratio:1126/1297;filter:drop-shadow(0 18px 26px rgba(17,24,39,.22))}
+.moldura .tag{position:absolute;left:3%;bottom:15%;display:flex;flex-direction:column;gap:2px;padding:9px 18px 10px;border-radius:16px;background:var(--coral);color:#fff;box-shadow:var(--shadow-coral);font-family:var(--label);font-size:12.5px;letter-spacing:.08em;line-height:1.25}
 .moldura .tag b{font-family:var(--title);font-size:15px;letter-spacing:.02em;font-weight:700}
-.selo-giro{position:absolute;z-index:2;top:-34px;right:-30px;width:132px;height:132px;transform:rotate(-2deg);filter:drop-shadow(0 12px 22px rgba(0,0,0,.25))}
+.selo-giro{position:absolute;z-index:2;top:-14px;right:-26px;width:126px;height:126px;filter:drop-shadow(0 12px 22px rgba(0,0,0,.25))}
 .selo-giro .anel{transform-origin:50% 50%;animation:gira 22s linear infinite}
 @keyframes gira{to{transform:rotate(360deg)}}
-.parceria{position:absolute;z-index:3;left:-4px;bottom:6px;display:flex;align-items:center;gap:16px;background:#fff;border-radius:20px;padding:10px 20px 10px 12px;box-shadow:0 20px 44px -16px rgba(17,24,39,.35);border:1px solid var(--line)}
+.parceria{position:absolute;z-index:3;right:-4px;bottom:6px;display:flex;align-items:center;gap:16px;background:#fff;border-radius:20px;padding:10px 20px 10px 12px;box-shadow:0 20px 44px -16px rgba(17,24,39,.35);border:1px solid var(--line)}
 .parceria img{height:56px;width:auto}
 .parceria .div{width:1px;align-self:stretch;background:var(--line)}
 .parceria p{margin:0;font-family:var(--label);font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--teal);line-height:1.3}
@@ -159,11 +161,9 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
 .js .rv.pop{transform:scale(.9) rotate(-2deg)}
 .js .rv.dir{transform:translateX(60px)}
 .js .rv.on{opacity:1;transform:none;filter:none}
-.js .moldura.rv.on{transform:rotate(2deg)}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   .js .rv,.js .rv.pop,.js .rv.dir{opacity:1;transform:none;filter:none;transition:none}
-  .js .moldura.rv{transform:rotate(2deg)}
   .btn:after,.selo-giro .anel,.pill.vivo:before{animation:none}
 }
 
@@ -178,15 +178,14 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
 /* celular e tablet: foto em cima */
 @media (max-width:960px){
   .hero .wrap{grid-template-columns:1fr;min-height:0;gap:8px;padding-top:16px}
-  .foto{order:-1;padding:56px 6px 64px}
-  .moldura{width:min(86vw,460px);padding:9px;border-radius:24px}
-  .moldura picture,.moldura img{border-radius:16px}
-  .moldura .tag{left:20px;bottom:20px;padding:7px 14px 8px;font-size:11px}
+  .foto{order:-1;padding:30px 6px 30px}
+  .moldura{width:min(92vw,480px)}
+  .moldura .tag{left:2%;bottom:15%;padding:7px 14px 8px;font-size:11px}
   .moldura .tag b{font-size:13.5px}
-  .selo-giro{width:92px;height:92px;top:-34px;right:-6px}
-  .blob{right:-18%;bottom:0;width:80%}
-  .blob2{left:-4%;top:10%;width:26%}
-  .parceria{left:0;bottom:4px;padding:8px 14px 8px 10px;gap:12px;border-radius:16px}
+  .selo-giro{width:84px;height:84px;top:-18px;right:-4px}
+  .blob{top:46%;width:88%}
+  .blob2{left:-2%;top:8%;width:26%}
+  .parceria{right:0;bottom:4px;padding:8px 14px 8px 10px;gap:12px;border-radius:16px}
   .parceria img{height:40px}
   .parceria p{font-size:10px}
   .parceria p b{font-size:14px}
@@ -263,8 +262,8 @@ h1{font-size:clamp(38px,4.3vw,66px);line-height:1.02}
     <span class="blob2 rv" style="--d:.3s" aria-hidden="true"></span>
     <div class="moldura rv pop" style="--d:.16s">
       <picture>
-        <source media="(max-width:960px)" srcset="/lp/corrida/foto-v7-celular.webp">
-        <img src="/lp/corrida/foto-v7.webp" alt="Rômulo Villela e Zilli, da E-Corpus Assessoria Esportiva" width="1126" height="1397" fetchpriority="high">
+        <source media="(max-width:960px)" srcset="/lp/corrida/foto-v8-celular.webp">
+        <img src="/lp/corrida/foto-v8.webp" alt="Rômulo Villela e Zilli, da E-Corpus Assessoria Esportiva" width="1126" height="1297" fetchpriority="high">
       </picture>
       <span class="tag"><b>Rômulo Villela</b>com o Fernando Zilli</span>
       <svg class="selo-giro" viewBox="0 0 200 200" aria-hidden="true">
