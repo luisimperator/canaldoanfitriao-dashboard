@@ -46,6 +46,19 @@ function ehLpPublica(p: string): boolean {
   );
 }
 
+// Tela de quem tem login mas nenhuma aba (sem dado nenhum, só o botão Sair).
+const SEM_ACESSO = "/sem-acesso";
+
+// Rotas /api com dado sensível e a aba que libera cada uma (admin passa sempre).
+// Só estão aqui as chamadas exclusivamente pela tela da aba.
+const API_ABA: { prefixo: string; abas: (tabs: string[]) => boolean }[] = [
+  { prefixo: "/api/financeiro", abas: (t) => t.some((x) => x === "/financeiro" || x.startsWith("/financeiro/")) },
+  { prefixo: "/api/links", abas: (t) => t.includes("/links") },
+  { prefixo: "/api/assinaturas", abas: (t) => t.includes("/internos/assinaturas") },
+  { prefixo: "/api/export/conversas", abas: (t) => t.includes("/conversas") },
+  { prefixo: "/api/imersao", abas: (t) => t.includes("/lancamento-pago") },
+];
+
 // Páginas públicas trazidas do Replit, só no subdomínio de links.
 const PAGINAS_REPLIT = ["curso-booking", "encontro-anfitrioes", "10mil-com-airbnb", "obrigado-10mil"];
 
@@ -215,21 +228,51 @@ export async function proxy(request: NextRequest) {
   }
   if (isReset) return response;
 
-  // Permissão por aba (só páginas; as rotas /api exigem apenas sessão).
-  if (!pathname.startsWith("/api") && tabForPath(pathname) !== null) {
-    const { data } = await supabase
-      .from("app_access")
-      .select("is_admin, tabs")
-      .eq("user_id", user.id)
-      .maybeSingle();
-    const isAdmin = data?.is_admin ?? false;
-    // Sem linha em app_access = acesso total (não trava ninguém sem querer).
-    const tabs = data ? (isAdmin ? ALL_TAB_HREFS : ((data.tabs as string[]) ?? [])) : ALL_TAB_HREFS;
-    if (!canAccess(pathname, { isAdmin, tabs })) {
-      const dest = tabs[0] ?? "/login";
-      if (tabForPath(dest) !== tabForPath(pathname)) {
-        return NextResponse.redirect(new URL(dest, request.url));
+  // Permissão (Foley, 03/12, pedido do Gusta "trava imediatamente"): o mesmo
+  // Supabase tem login de gente de fora do painel (mentores da Alfaiate).
+  // Antes, sem linha em app_access = acesso total e as rotas /api só pediam
+  // sessão. Agora:
+  // - sem linha em app_access, ou não-admin sem nenhuma aba válida = SEM
+  //   ACESSO: páginas vão pra /sem-acesso (só botão Sair, nenhum dado) e
+  //   /api responde 403;
+  // - quem tem aba segue igual nas páginas; nas /api com dado sensível
+  //   (API_ABA) precisa da aba correspondente.
+  const { data } = await supabase
+    .from("app_access")
+    .select("is_admin, tabs")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const isAdmin = data?.is_admin ?? false;
+  const tabs = data ? (isAdmin ? ALL_TAB_HREFS : ((data.tabs as string[]) ?? [])) : [];
+  const validas = tabs.filter((t) => ALL_TAB_HREFS.includes(t));
+  const semAcesso = !isAdmin && validas.length === 0;
+  const isApi = pathname === "/api" || pathname.startsWith("/api/");
+
+  if (semAcesso) {
+    if (pathname === SEM_ACESSO) return response;
+    if (isApi) return NextResponse.json({ error: "Sem acesso ao painel." }, { status: 403 });
+    return NextResponse.redirect(new URL(SEM_ACESSO, request.url));
+  }
+  // Quem tem acesso não fica na tela de bloqueio.
+  if (pathname === SEM_ACESSO) {
+    return NextResponse.redirect(new URL(isAdmin ? "/" : validas[0], request.url));
+  }
+
+  if (isApi) {
+    if (!isAdmin) {
+      const regra = API_ABA.find((r) => pathname === r.prefixo || pathname.startsWith(r.prefixo + "/"));
+      if (regra && !regra.abas(validas)) {
+        return NextResponse.json({ error: "Sem acesso a esta área." }, { status: 403 });
       }
+    }
+    return response;
+  }
+
+  // Permissão por aba (páginas).
+  if (tabForPath(pathname) !== null && !canAccess(pathname, { isAdmin, tabs })) {
+    const dest = validas[0] ?? SEM_ACESSO;
+    if (tabForPath(dest) !== tabForPath(pathname)) {
+      return NextResponse.redirect(new URL(dest, request.url));
     }
   }
 
