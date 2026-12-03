@@ -482,19 +482,41 @@ const CHECKOUT_TEO = {
 async function disparoDoLead(
   supabase: SupabaseClient,
   telefone: string | null
-): Promise<{ onda: number; template: string | null; mensagem: string | null; enviado_em: string } | null> {
+): Promise<{ onda: number; template: string | null; mensagem: string | null; enviado_em: string; produto: string | null } | null> {
   const t8 = (telefone ?? "").replace(/\D/g, "").slice(-8);
   if (t8.length !== 8) return null;
   const { data } = await supabase
     .from("campanha_alunos")
-    .select("onda, template, mensagem, enviado_em")
+    .select("onda, template, mensagem, enviado_em, produto")
     .like("telefone", `%${t8}`)
     .not("enviado_em", "is", null)
     .gte("enviado_em", new Date(Date.now() - 30 * 86400_000).toISOString())
     .order("enviado_em", { ascending: false })
     .limit(1)
     .maybeSingle();
-  return (data as { onda: number; template: string | null; mensagem: string | null; enviado_em: string } | null) ?? null;
+  return (
+    (data as { onda: number; template: string | null; mensagem: string | null; enviado_em: string; produto: string | null } | null) ??
+    null
+  );
+}
+
+// Disparo pra turma do Airbnb do Zero (onda 15, Fernando, 03/12: "manda o Téo
+// tentar marcar call de venda com a turma do Airbnb do Zero"). Vale com ou sem
+// Black: o caminho é a call com o especialista, que mostra o curso certo.
+function avisoDisparoAirbnbDoZero(d: { onda: number; mensagem: string | null; enviado_em: string }): string {
+  const quando = new Date(d.enviado_em).toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return [
+    `DISPARO PRA TURMA DO AIRBNB DO ZERO (onda ${d.onda}, ${quando}): este lead comprou o curso Airbnb do Zero e recebeu a mensagem "${d.mensagem ?? ""}". Se está respondendo a ela, siga daí, sem repetir a pergunta e sem se apresentar do zero.`,
+    "Objetivo: marcar a call de 20 min com o especialista. Com a resposta sobre os imóveis, agradeça numa frase e diga por que perguntou, ligado ao momento dele: quem já tem imóvel rodando ou a caminho tem o próximo passo depois do Airbnb do Zero (deixar o anúncio rentável e lotado, o Anfitrião 5 Estrelas; com 2 ou mais imóveis ou gestão pra terceiros, o Gigantes), e o especialista monta isso pro caso dele numa call rápida. Já emende a call com os três horários da lista.",
+    "Quem ainda não tem imóvel nem plano com prazo: pergunte numa frase pra quando é; se for algo distante, não force a call, deixe a porta aberta e encerre com gentileza.",
+    "Não passe preço nem link: a condição é o especialista que mostra na call. Se ele insistir no preço, diga que depende do caso dele e ofereça a call de novo. Se ele tiver dúvida do Airbnb do Zero (suporte), responda curto e volte pra call só se ele tiver imóvel ou plano.",
+  ].join(" ");
 }
 
 // porAqui: o Téo está vendendo por mensagem (venda direta ou sorteio do teste).
@@ -2944,7 +2966,11 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
             ? avisoJaTemGigantes(Boolean(upgrade.recente), utmDoLead(especialista))
             : null,
           upgrade?.recente ? avisoCompraRecente(upgrade.recente, utmDoLead(especialista)) : null,
-          disparo && blackAtiva(cfg) && !jaComprouBlack ? avisoDisparo(disparo, vendaTeo) : null,
+          disparo && /airbnb do zero/i.test(disparo.produto ?? "")
+            ? avisoDisparoAirbnbDoZero(disparo)
+            : disparo && blackAtiva(cfg) && !jaComprouBlack
+              ? avisoDisparo(disparo, vendaTeo)
+              : null,
           cupom ? avisoCupom(cupom, !cupomEsperando) : null,
           await notasDaConversa(supabase, c.contact_id, pedido?.id).catch(() => null),
         ]
