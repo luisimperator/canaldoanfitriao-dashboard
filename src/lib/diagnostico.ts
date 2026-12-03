@@ -1,8 +1,8 @@
 // Formulário público "Diagnóstico da sua operação de temporada"
 // (link.canaldoanfitriao.com.br/diagnostico). Uma pergunta por tela; nome e
 // WhatsApp primeiro, e a ficha é salva a cada passo (quem larga no meio fica
-// "incompleto"). As fichas caem em alfaiate.diagnostico_fichas (mesmo
-// Supabase), que só os admins do Alfaiate OS leem. Nada aqui pode citar o
+// "incompleto"). As fichas caem em public.diagnostico_fichas e aparecem na
+// aba Fichas de diagnóstico do painel, só pra gestor. Nada aqui pode citar o
 // produto que vem depois (pedido do Gusta, 03/12): texto, título e tags neutros.
 import { createHash } from "node:crypto";
 

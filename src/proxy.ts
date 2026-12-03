@@ -39,7 +39,7 @@ function ehLpPublica(p: string): boolean {
     p === "/imersao/obrigado" ||
     // Link permanente do comprador: 302 pro /i/<codigo> da turma que ele comprou.
     p === "/imersao/minha-sala" ||
-    // Formulário público de diagnóstico (ficha cai no Alfaiate OS, só admin lê).
+    // Formulário público de diagnóstico (ficha cai em public.diagnostico_fichas, só gestor lê).
     p === "/diagnostico" || p === "/diagnostico/salvar" ||
     p.startsWith("/marca/") ||
     p === "/icon-192.png" ||

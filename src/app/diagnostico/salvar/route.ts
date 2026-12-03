@@ -3,7 +3,7 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { CAMPOS, PERGUNTAS, chaveFone, classifica, limpaResposta, mailchimpDiagnostico } from "@/lib/diagnostico";
 
 // Salva a ficha do /diagnostico a cada passo (público, sem login; escreve com a
-// service role em alfaiate.diagnostico_fichas, que ninguém de fora lê).
+// service role em public.diagnostico_fichas, que só gestor do painel lê).
 // 1º passo com nome+WhatsApp cria a linha e devolve o token; os seguintes
 // atualizam a mesma linha pelo token. final=true classifica (perfil/sem_perfil)
 // e manda pro Mailchimp. Sem token válido não altera nada de ninguém.
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
   const passo = Number.isInteger(body.passo) ? Math.max(0, Math.min(PERGUNTAS.length, body.passo as number)) : null;
   const final = body.final === true;
   const token = typeof body.token === "string" && UUID_RE.test(body.token) ? body.token : null;
-  const t = db.schema("alfaiate").from("diagnostico_fichas");
+  const t = db.from("diagnostico_fichas");
 
   const linha: Record<string, unknown> = { ...respostas, respostas, ultima_pergunta: passo };
   if (respostas.whatsapp) linha.whatsapp_chave = chaveFone(respostas.whatsapp);
