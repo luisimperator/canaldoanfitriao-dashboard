@@ -1,12 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { historico, imersaoPendente } from "@/lib/teo";
 
-// Modo Black: quem escreve pro WhatsApp do Canal entra no Téo. A automação
-// "Téo: entrada" do Unnichat chama o webhook com ?etapa=teo-entrada a cada
-// mensagem recebida; a fila chama esta função (e não o processamento normal
-// do lead, pra não mexer na etapa do funil).
+// Quem escreve pro WhatsApp do Canal entra no Téo. A automação "Téo: entrada"
+// do Unnichat chama o webhook com ?etapa=teo-entrada a cada mensagem recebida;
+// a fila chama esta função (e não o processamento normal do lead, pra não
+// mexer na etapa do funil).
 //
-// - Fora da Black (teo_config.black_ate vencido ou vazio), não faz nada.
+// - Vale sempre, com o Téo ligado (teo_config.ligado). Começou na Black e
+//   ficou amarrada ao black_ate; Fernando, 03/12: "religa a entrada, sem prazo
+//   pra encerrar" (sem ela, as calls caíram de ~18 pra ~4 por dia).
 // - Contato novo no Téo: entra como "novo" (a janela está aberta, então o
 //   Téo responde a mensagem dele).
 // - Conversa encerrada (sem resposta) ou parada no limite: volta pro Téo.
@@ -84,8 +86,8 @@ export async function inscreverEntrada(
   const id = contato?.id;
   if (!id) return { ok: true };
   if (await respostaAvisoAtraso(supabase, contato)) return { ok: true };
-  const { data: cfg } = await supabase.from("teo_config").select("black_ate, ligado, vendedores").eq("id", 1).maybeSingle();
-  if (!cfg?.ligado || !cfg.black_ate || new Date(cfg.black_ate).getTime() < Date.now()) return { ok: true };
+  const { data: cfg } = await supabase.from("teo_config").select("ligado, vendedores").eq("id", 1).maybeSingle();
+  if (!cfg?.ligado) return { ok: true };
 
   const turmaImersao = await imersaoPendente(supabase, contato?.phoneNumber ?? null);
   if (turmaImersao) {
