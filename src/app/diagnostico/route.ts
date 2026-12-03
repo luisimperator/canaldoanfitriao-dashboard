@@ -53,7 +53,6 @@ body.escuro{color:#fff;background:radial-gradient(520px 420px at 100% 0%,rgba(22
 .deco::before{content:"";position:absolute;left:-18px;top:14px;width:62px;height:62px;border-radius:50%;background:var(--teal);opacity:.95}
 body.escuro .deco{right:-110px;bottom:-125px;width:230px;height:230px;background:none;border:34px solid var(--coral);opacity:.85}
 body.escuro .deco::before{left:-40px;top:-46px;width:52px;height:52px;background:var(--teal)}
-footer{position:relative;z-index:1}
 .app{position:relative;z-index:1;min-height:100%;min-height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 22px max(20px,env(safe-area-inset-bottom))}
 header{display:flex;align-items:center;gap:12px;min-height:44px}
 .logo{display:inline-flex;align-items:center;background:var(--dark);border-radius:12px;padding:7px 11px;box-shadow:var(--sombra)}
@@ -97,7 +96,7 @@ input:focus,textarea:focus{border-color:var(--coral);box-shadow:0 0 0 4px rgba(2
 .fim{text-align:center}
 .fim .ok{width:76px;height:76px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#e23d59,#c92e49);display:grid;place-items:center;margin:0 auto 26px;box-shadow:0 0 0 10px rgba(226,61,89,.16),var(--sombra-coral)}
 .fim h2{font-size:clamp(1.45rem,6.4vw,1.9rem);line-height:1.15}
-footer{color:var(--muted);font:500 .74rem var(--label);letter-spacing:.1em;text-align:center;padding-top:12px}
+footer{position:relative;z-index:1;color:var(--muted);font:500 .74rem var(--label);letter-spacing:.1em;text-align:left;padding:12px 120px 0 0}
 body.escuro footer{color:rgba(255,255,255,.55)}
 </style>
 <script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',${JSON.stringify(pixel)});fbq('track','PageView');</script>
