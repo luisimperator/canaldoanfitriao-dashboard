@@ -3925,7 +3925,8 @@ async function retomarVendedorParado(supabase: SupabaseClient, cfg: Config): Pro
 async function rodar() {
   const supabase = getSupabaseAdmin();
   if (!supabase) return NextResponse.json({ error: "Supabase não configurado." }, { status: 501 });
-  if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: "Sem ANTHROPIC_API_KEY." }, { status: 501 });
+  if (!process.env.TEO_ANTHROPIC_API_KEY && !process.env.ANTHROPIC_API_KEY)
+    return NextResponse.json({ error: "Sem TEO_ANTHROPIC_API_KEY nem ANTHROPIC_API_KEY." }, { status: 501 });
 
   const { data: cfg } = await supabase.from("teo_config").select("*").eq("id", 1).maybeSingle();
   if (!cfg?.ligado) return NextResponse.json({ ok: true, ligado: false });

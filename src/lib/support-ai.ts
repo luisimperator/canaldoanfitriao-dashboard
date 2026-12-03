@@ -15,6 +15,12 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { findCustomer, blocoLabel, KB_BLOCOS, type KbItem } from "@/lib/support";
 import { consultarImersao } from "@/lib/support-imersao";
 
+// A Lia usa uma conta própria da Anthropic (LIA_ANTHROPIC_API_KEY), separada
+// do Téo e do resto do painel (Fernando, 03/12). Sem ela, cai na chave geral.
+function liaClaude(): Anthropic {
+  return new Anthropic({ apiKey: process.env.LIA_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY });
+}
+
 // Modelo padrão: Claude Opus 5.5 — mais novo e 20% mais barato que o 4.8
 // ($4/$20 por milhão contra $5/$25; leitura de cache $0,20 contra $0,50).
 // Configurável por env. Se a conta ainda não tiver o modelo liberado (404),
@@ -100,7 +106,7 @@ function splitMessages(reply: string): string[] {
 }
 
 export function aiConfigured(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY);
+  return Boolean(process.env.LIA_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY);
 }
 
 // Nome do modelo da IA em uso (para exibir na tela).
@@ -417,7 +423,7 @@ export async function runSupportAgent(
     return { reply: off, messages: [off], escalated: false, handoffId: null, usedTools: [] };
   }
 
-  const client = new Anthropic();
+  const client = liaClaude();
   let system = await buildSystemPrompt();
   if (supervisorNotes.length > 0) {
     // Canal do "chefe" (modo treino): instruções de operador que o cliente não
@@ -614,7 +620,7 @@ export async function suggestRule(
     .map((r) => `<regra id="${r.id}" bloco="${r.bloco}">\n# ${r.titulo}\n${r.conteudo}\n</regra>`)
     .join("\n\n");
 
-  const client = new Anthropic();
+  const client = liaClaude();
   const blocos = KB_BLOCOS.map((b) => `${b.key} (${b.label})`).join(", ");
   const sys = `Você mantém a base de treinamento do atendente de IA do suporte. O supervisor (o "chefe") corrigiu uma resposta, e você transforma essa correção numa mudança na base.
 
