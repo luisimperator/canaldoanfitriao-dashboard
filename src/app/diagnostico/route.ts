@@ -49,10 +49,11 @@ html,body{height:100%}
 body{font-family:var(--corpo);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5;background:var(--bg);overflow-x:hidden;transition:background-color .3s}
 body.escuro{color:#fff;background:radial-gradient(520px 420px at 100% 0%,rgba(226,61,89,.2),transparent 62%),radial-gradient(520px 460px at 0% 100%,rgba(36,117,127,.3),transparent 62%),var(--dark2);background-attachment:fixed}
 /* círculos do deck (coral grande + verde-petróleo pequeno) no canto */
-.deco{position:fixed;right:-170px;bottom:-170px;width:330px;height:330px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#e23d59,#c92e49);opacity:.9;pointer-events:none;z-index:0}
-.deco::before{content:"";position:absolute;left:-28px;top:30px;width:92px;height:92px;border-radius:50%;background:var(--teal);opacity:.95}
-body.escuro .deco{width:auto;height:auto;inset:auto -120px -120px auto;background:none;border:46px solid var(--coral);width:300px;height:300px;opacity:.85}
-body.escuro .deco::before{left:-46px;top:-60px;width:70px;height:70px;background:var(--teal)}
+.deco{position:fixed;right:-150px;bottom:-165px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#e23d59,#c92e49);opacity:.9;pointer-events:none;z-index:0}
+.deco::before{content:"";position:absolute;left:-18px;top:14px;width:62px;height:62px;border-radius:50%;background:var(--teal);opacity:.95}
+body.escuro .deco{right:-110px;bottom:-125px;width:230px;height:230px;background:none;border:34px solid var(--coral);opacity:.85}
+body.escuro .deco::before{left:-40px;top:-46px;width:52px;height:52px;background:var(--teal)}
+footer{position:relative;z-index:1}
 .app{position:relative;z-index:1;min-height:100%;min-height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 22px max(20px,env(safe-area-inset-bottom))}
 header{display:flex;align-items:center;gap:12px;min-height:44px}
 .logo{display:inline-flex;align-items:center;background:var(--dark);border-radius:12px;padding:7px 11px;box-shadow:var(--sombra)}
@@ -67,7 +68,7 @@ body.escuro .conta{color:rgba(255,255,255,.7)}
 .barra{height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin:16px 0 0}
 .barra i{display:block;height:100%;width:0;background:var(--coral);border-radius:6px;transition:width .7s var(--ease)}
 body.escuro .barra{background:rgba(255,255,255,.12)}
-main{flex:1;display:flex;flex-direction:column;justify-content:center;padding:30px 0 14px}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;padding:30px 0 40px}
 .tela{animation:entra .6s var(--ease) both}
 @keyframes entra{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
 h1{font:700 clamp(2.3rem,10.4vw,3.2rem)/1.04 var(--titulo);letter-spacing:-.02em;color:#fff}
@@ -95,7 +96,7 @@ input:focus,textarea:focus{border-color:var(--coral);box-shadow:0 0 0 4px rgba(2
 .dica{color:var(--muted);font:500 .78rem var(--label);letter-spacing:.12em;margin-top:12px;text-align:center}
 .fim{text-align:center}
 .fim .ok{width:76px;height:76px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#e23d59,#c92e49);display:grid;place-items:center;margin:0 auto 26px;box-shadow:0 0 0 10px rgba(226,61,89,.16),var(--sombra-coral)}
-.fim h2{font-size:clamp(1.6rem,7vw,2rem)}
+.fim h2{font-size:clamp(1.45rem,6.4vw,1.9rem);line-height:1.15}
 footer{color:var(--muted);font:500 .74rem var(--label);letter-spacing:.1em;text-align:center;padding-top:12px}
 body.escuro footer{color:rgba(255,255,255,.55)}
 </style>
