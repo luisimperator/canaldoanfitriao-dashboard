@@ -12,6 +12,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { transcreverAudio, transcricaoConfigurada } from "@/lib/transcribe";
 
+// O Téo usa uma conta própria da Anthropic (TEO_ANTHROPIC_API_KEY), separada
+// da Lia e do resto do painel (Fernando, 03/12). Sem ela, cai na chave geral.
+function teoClaude(): Anthropic {
+  return new Anthropic({ apiKey: process.env.TEO_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY });
+}
+
 const MODEL = process.env.TEO_MODEL || "claude-opus-5-5";
 // Acompanhamento (retomar quem parou de responder): mensagem curta, sem
 // negociação; vai num modelo mais barato. Conversa ao vivo segue no MODEL.
@@ -238,7 +244,7 @@ async function lerImagem(img: {
   base64: string;
 }): Promise<{ ok: boolean; texto?: string; erro?: string; entrada?: number; saida?: number }> {
   try {
-    const resp = await new Anthropic().messages.create({
+    const resp = await teoClaude().messages.create({
       model: MODEL_IMAGEM,
       max_tokens: 1024,
       system: PROMPT_IMAGEM,
@@ -512,7 +518,7 @@ export async function revisarAcompanhamento(opts: {
     }):\n${opts.textoDoModelo ? `"${opts.textoDoModelo}"` : "(texto não cadastrado: é uma mensagem curta puxando a conversa de volta)"}`,
   ].join("\n\n");
 
-  const client = new Anthropic();
+  const client = teoClaude();
   const modelos = [...new Set([MODEL_ACOMPANHAMENTO, MODEL, FALLBACK_MODEL])];
   let resp: Anthropic.Message | null = null;
   let usado = modelos[0];
@@ -925,7 +931,7 @@ export async function rodarTeo(opts: {
   /** recado interno pro especialista (nota na conversa; o lead não vê) */
   avisarVendedor?: (recado: string) => Promise<void>;
 }): Promise<ResultadoTeo> {
-  const client = new Anthropic();
+  const client = teoClaude();
   // Ordem pensada pro cache: o que vale pra todo lead vem primeiro (com
   // marcador de cache), o que é deste lead e deste minuto vem por último.
   const fixo = [
