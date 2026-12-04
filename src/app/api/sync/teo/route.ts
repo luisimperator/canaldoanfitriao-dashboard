@@ -479,31 +479,57 @@ const CHECKOUT_TEO = {
 // Disparo pra alunos (campanha_alunos, migration 0092/0093): o aluno sorteado
 // recebeu um template e, quando responde, o Téo precisa saber a que mensagem
 // ele está respondendo (o texto do template nem sempre vem no histórico).
-async function disparoDoLead(
-  supabase: SupabaseClient,
-  telefone: string | null
-): Promise<{ onda: number; template: string | null; mensagem: string | null; enviado_em: string; produto: string | null } | null> {
+// Com follow-up (migração 0173, Airbnb do Zero), vale a última mensagem que
+// saiu; a primeira vai em "primeira".
+type Disparo = {
+  onda: number;
+  template: string | null;
+  mensagem: string | null;
+  enviado_em: string;
+  produto: string | null;
+  primeira: { mensagem: string | null; enviado_em: string } | null;
+};
+
+async function disparoDoLead(supabase: SupabaseClient, telefone: string | null): Promise<Disparo | null> {
   const t8 = (telefone ?? "").replace(/\D/g, "").slice(-8);
   if (t8.length !== 8) return null;
   const { data } = await supabase
     .from("campanha_alunos")
-    .select("onda, template, mensagem, enviado_em, produto")
+    .select("onda, template, mensagem, enviado_em, produto, followup_em, followup_mensagem")
     .like("telefone", `%${t8}`)
     .not("enviado_em", "is", null)
     .gte("enviado_em", new Date(Date.now() - 30 * 86400_000).toISOString())
     .order("enviado_em", { ascending: false })
     .limit(1)
     .maybeSingle();
-  return (
-    (data as { onda: number; template: string | null; mensagem: string | null; enviado_em: string; produto: string | null } | null) ??
-    null
-  );
+  const d = data as
+    | (Omit<Disparo, "primeira"> & { followup_em: string | null; followup_mensagem: string | null })
+    | null;
+  if (!d) return null;
+  if (d.followup_em && d.followup_mensagem) {
+    return {
+      onda: d.onda,
+      template: "F",
+      mensagem: d.followup_mensagem,
+      enviado_em: d.followup_em,
+      produto: d.produto,
+      primeira: { mensagem: d.mensagem, enviado_em: d.enviado_em },
+    };
+  }
+  return {
+    onda: d.onda,
+    template: d.template,
+    mensagem: d.mensagem,
+    enviado_em: d.enviado_em,
+    produto: d.produto,
+    primeira: null,
+  };
 }
 
 // Disparo pra turma do Airbnb do Zero (onda 15, Fernando, 03/12: "manda o Téo
 // tentar marcar call de venda com a turma do Airbnb do Zero"). Vale com ou sem
 // Black: o caminho é a call com o especialista, que mostra o curso certo.
-function avisoDisparoAirbnbDoZero(d: { onda: number; mensagem: string | null; enviado_em: string }): string {
+function avisoDisparoAirbnbDoZero(d: Disparo): string {
   const quando = new Date(d.enviado_em).toLocaleString("pt-BR", {
     timeZone: "America/Sao_Paulo",
     day: "2-digit",
@@ -512,7 +538,11 @@ function avisoDisparoAirbnbDoZero(d: { onda: number; mensagem: string | null; en
     minute: "2-digit",
   });
   return [
-    `DISPARO PRA TURMA DO AIRBNB DO ZERO (onda ${d.onda}, ${quando}): este lead comprou o curso Airbnb do Zero e recebeu a mensagem "${d.mensagem ?? ""}". Se está respondendo a ela, siga daí, sem repetir a pergunta e sem se apresentar do zero.`,
+    `DISPARO PRA TURMA DO AIRBNB DO ZERO (onda ${d.onda}, ${quando}): este lead comprou o curso Airbnb do Zero e recebeu a mensagem "${d.mensagem ?? ""}".` +
+      (d.primeira
+        ? ` Foi a segunda tentativa: a primeira ("${d.primeira.mensagem ?? ""}") ficou sem resposta.`
+        : "") +
+      " Se está respondendo a ela, siga daí, sem repetir a pergunta e sem se apresentar do zero.",
     "Objetivo: marcar a call de 20 min com o especialista, que apresenta o Anfitrião 5 Estrelas, o próximo passo depois do Airbnb do Zero (Fernando, 03/12: \"o call com quem comprou Airbnb do Zero é pra tentar vender A5E\"). Com a resposta sobre os imóveis, agradeça numa frase e diga por que perguntou, ligado ao momento dele: o Airbnb do Zero põe o anúncio no ar; o especialista mostra como deixar o imóvel rentável e lotado, pro caso dele, numa call rápida. Já emende a call com os três horários da lista.",
     "Quem ainda não tem imóvel nem plano com prazo: pergunte numa frase pra quando é; se for algo distante, não force a call, deixe a porta aberta e encerre com gentileza.",
     "Não passe preço nem link: a condição é o especialista que mostra na call. Se ele insistir no preço, diga que depende do caso dele e ofereça a call de novo. Se ele tiver dúvida do Airbnb do Zero (suporte), responda curto e volte pra call só se ele tiver imóvel ou plano.",
