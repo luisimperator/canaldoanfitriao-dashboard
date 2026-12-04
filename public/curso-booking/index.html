@@ -18,6 +18,27 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Outfit:wght@100..900&display=swap" rel="stylesheet">
+    <!-- Meta Pixel (CdA 809047156423185): PageView ao carregar -->
+    <script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',"809047156423185");fbq('track','PageView');</script>
+    <noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=809047156423185&ev=PageView&noscript=1"></noscript>
+    <script>
+    /* rastreamento: todos os parâmetros da URL (utm_*, fbclid, gclid, vidorigem...) vão pro checkout da Eduzz
+       (chk/sun.eduzz.com), por window.open ou link. InitiateCheckout sai aqui no clique porque o produto
+       2915482 da Eduzz está sem pixel (sem contagem em dobro). O botão do WhatsApp não muda. */
+    (function(){
+      var K='cda_booking_q',q={};
+      try{q=JSON.parse(sessionStorage.getItem(K)||'{}')||{}}catch(e){q={}}
+      try{new URLSearchParams(location.search).forEach(function(v,k){v=v.trim();if(v)q[k]=v})}catch(e){}
+      try{sessionStorage.setItem(K,JSON.stringify(q))}catch(e){}
+      function ehEduzz(u){try{var x=new URL(u,location.href);return /(^|\.)(chk|sun)\.eduzz\.com$/.test(x.hostname)?x:null}catch(e){return null}}
+      function comParams(u){var x=ehEduzz(u);if(!x)return u;for(var k in q){if(!x.searchParams.has(k))x.searchParams.set(k,q[k])}return x.toString()}
+      var ultimoIC=0;
+      function ic(){var t=Date.now();if(t-ultimoIC<1500)return;ultimoIC=t;try{if(window.fbq)fbq('track','InitiateCheckout',{value:997,currency:'BRL',content_name:'Curso de Booking'})}catch(e){}}
+      var abre=window.open;
+      window.open=function(u){if(typeof u==='string'&&ehEduzz(u)){ic();arguments[0]=comParams(u)}return abre.apply(window,arguments)};
+      document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a||!ehEduzz(a.href))return;a.href=comParams(a.href);ic()},true);
+    })();
+    </script>
     <script type="module" crossorigin src="/curso-booking/assets/index-cZT7O0Fp.js"></script>
     <link rel="stylesheet" crossorigin href="/curso-booking/assets/index-B1f90mP4.css">
   </head>
