@@ -4004,12 +4004,158 @@ async function rodar() {
   return NextResponse.json({ ok: true, calls, black, inscritos, tags, notas, resultado, ms: Date.now() - inicio });
 }
 
-// GET: cron da Vercel (vercel.json). POST: disparo manual, já logado.
+// Agendamento pelo Max (Fernando, 04/12: "se for pra mandar, sugere call e
+// marca a call com os caras"). O Max manda pro lead o link /agendar; a página
+// chama /api/agendar, que repassa pra cá (com o CRON_SECRET) e usa a mesma
+// agenda e o mesmo convite do Teams do Téo. Só agenda quem conversou com o
+// Max (max_contacts), pelo mesmo número de WhatsApp. A
+// call entra em teo_calls com o contato do Unnichat do número do Canal; sem
+// conversa do Téo, os avisos de véspera e de confirmação não saem por lá (o
+// Max lembra na conversa dele).
+function soDigitos(s: unknown): string {
+  return String(s ?? "").replace(/\D/g, "");
+}
+
+async function contatoDoMax(
+  supabase: SupabaseClient,
+  tel: string
+): Promise<{ id: string; name: string | null } | null> {
+  if (tel.length < 10) return null;
+  const { data } = await supabase
+    .from("max_contacts")
+    .select("id, name, phone, claimed_phone, last_seen_at")
+    .or(`phone.like.*${tel.slice(-8)},claimed_phone.like.*${tel.slice(-8)}`)
+    .order("last_seen_at", { ascending: false, nullsFirst: false })
+    .limit(1);
+  const c = (data ?? [])[0] as { id: string; name: string | null } | undefined;
+  return c ? { id: c.id, name: c.name } : null;
+}
+
+async function fichaDoMax(supabase: SupabaseClient, maxId: string): Promise<string> {
+  const { data } = await supabase.from("max_facts").select("key, value, skipped").eq("contact_id", maxId);
+  const rotulo: Record<string, string> = {
+    imoveis: "Imóveis",
+    papel: "Papel",
+    cidade: "Cidade",
+    plataformas: "Plataformas",
+    preco: "Diária/preço",
+    desde: "Anfitrião desde",
+    meta: "Meta",
+  };
+  const fatos = ((data ?? []) as { key: string; value: string | null; skipped: boolean | null }[])
+    .filter((f) => !f.skipped && f.value && rotulo[f.key])
+    .map((f) => `${rotulo[f.key]}: ${String(f.value).replace(/\s+/g, " ").slice(0, 120)}`);
+  return [
+    "Veio do Max (análise grátis no WhatsApp do Max); o próprio lead escolheu o horário pelo link de agendamento.",
+    fatos.length ? fatos.join(" · ") : "O Max ainda não tinha anotado imóveis nem meta.",
+    "A conversa inteira com o Max está no painel, aba WhatsApp do Max.",
+  ].join("\n");
+}
+
+type PedidoMax = { horario?: string; nome?: string; telefone?: string; email?: string };
+
+async function agendaDoMax(): Promise<Response> {
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return NextResponse.json({ error: "Supabase não configurado." }, { status: 501 });
+  const { data: cfg } = await supabase.from("teo_config").select("*").eq("id", 1).maybeSingle();
+  if (!cfg) return NextResponse.json({ horarios: [] });
+  const livres = await horariosLivres(supabase, cfg as Config);
+  return NextResponse.json({
+    horarios: livres.map((l) => ({ horario: l.horario, especialista: primeiroNomeVendedor(l.vendedor) })),
+  });
+}
+
+async function agendarPeloMax(p: PedidoMax): Promise<Response> {
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return NextResponse.json({ error: "Supabase não configurado." }, { status: 501 });
+  const erro = (msg: string, status = 400) => NextResponse.json({ error: msg }, { status });
+  const nome = String(p.nome ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const email = String(p.email ?? "").trim().toLowerCase();
+  const horario = String(p.horario ?? "").trim().slice(0, 16);
+  if (nome.length < 2 || /[@\d]/.test(nome)) return erro("Escreva seu nome.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return erro("Confira o e-mail: é por ele que vai o convite da call.");
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(horario)) return erro("Escolha um horário.");
+  const { data: telOk } = await supabase.rpc("foley_tel_whatsapp", { p: soDigitos(p.telefone) });
+  const tel = soDigitos(telOk);
+  if (tel.length < 12) return erro("Confira o WhatsApp, com DDD.");
+  const max = await contatoDoMax(supabase, tel);
+  if (!max) {
+    return erro("Use o mesmo número de WhatsApp em que você conversou com o Max. Se tiver dúvida, chama o Max que ele te ajuda.");
+  }
+  const { data: cfg } = await supabase.from("teo_config").select("*").eq("id", 1).maybeSingle();
+  if (!cfg) return erro("Agenda indisponível agora. Tente de novo em alguns minutos.", 503);
+  const { data: cid } = await supabase.rpc("foley_unnichat_contato", { p_phone: tel, p_nome: nome });
+  const contactId = typeof cid === "string" && cid ? cid : null;
+  if (!contactId) return erro("Não consegui registrar seu contato agora. Tente de novo em alguns minutos.", 503);
+
+  // Já tem call pela frente: não marca outra (o link da página não vira
+  // máquina de calls); devolve a que existe.
+  const { data: ja } = await supabase
+    .from("teo_calls")
+    .select("id, inicio, vendedor, meet_url")
+    .eq("contact_id", contactId)
+    .neq("status", "cancelada")
+    .gte("inicio", new Date().toISOString())
+    .order("inicio")
+    .limit(1);
+  if (ja?.length) {
+    const k = ja[0];
+    return NextResponse.json({
+      ok: true,
+      ja_tinha: true,
+      horario: local(k.inicio as string),
+      especialista: k.vendedor ? primeiroNomeVendedor(k.vendedor as string) : null,
+      link: (k.meet_url as string | null) ?? null,
+    });
+  }
+
+  const livres = await horariosLivres(supabase, cfg as Config, null, contactId);
+  const slot = livres.find((l) => l.horario === horario);
+  if (!slot) return NextResponse.json({ error: "Esse horário acabou de ser ocupado. Escolha outro.", ocupado: true }, { status: 409 });
+
+  const resumo = await fichaDoMax(supabase, max.id);
+  const { data: nova, error } = await supabase
+    .from("teo_calls")
+    .insert({ contact_id: contactId, nome, inicio: `${horario}:00-03:00`, email, resumo, vendedor: slot.vendedor })
+    .select("id, nome, inicio, email, vendedor, resumo")
+    .single();
+  if (error || !nova) {
+    return /duplicate|unique/i.test(error?.message ?? "")
+      ? NextResponse.json({ error: "Esse horário acabou de ser ocupado. Escolha outro.", ocupado: true }, { status: 409 })
+      : erro("Não consegui marcar agora. Tente de novo em alguns minutos.", 500);
+  }
+  const [dia, hora] = horario.split("T");
+  const quando = `${dia.slice(8, 10)}/${dia.slice(5, 7)} às ${hora}`;
+  await anotar(supabase, contactId, `📅 Call marcada pelo Max: ${quando} com ${slot.vendedor} — ${email}\n${resumo}`).catch(() => null);
+  await log(supabase, "call marcada pelo Max", { contact_id: contactId, max_contact_id: max.id, nome, horario, email, vendedor: slot.vendedor });
+  await criarConvite(supabase, cfg as Config, nova).catch(() => false);
+  await notificarCall({
+    id: String(nova.id),
+    nome,
+    inicio: String(nova.inicio),
+    vendedor: slot.vendedor,
+    remarcada: false,
+  }).catch(() => null);
+  const { data: comLink } = await supabase.from("teo_calls").select("meet_url").eq("id", nova.id).maybeSingle();
+  return NextResponse.json({
+    ok: true,
+    horario,
+    especialista: primeiroNomeVendedor(slot.vendedor),
+    link: (comLink?.meet_url as string | null) ?? null,
+  });
+}
+
+// GET: cron da Vercel (vercel.json); ?agenda=max devolve os horários livres
+// pro link de agendamento do Max. POST: disparo manual, já logado; com
+// {"acao":"agendar_max"} marca a call pedida pela página do Max.
 // A autorização fica no proxy (src/proxy.ts) para todo /api/sync.
-export async function GET() {
+export async function GET(req: Request) {
+  if (new URL(req.url).searchParams.get("agenda") === "max") return agendaDoMax();
   return rodar();
 }
 
-export async function POST() {
+export async function POST(req: Request) {
+  const corpo = (await req.json().catch(() => null)) as ({ acao?: string } & PedidoMax) | null;
+  if (corpo?.acao === "agendar_max") return agendarPeloMax(corpo);
   return rodar();
 }
