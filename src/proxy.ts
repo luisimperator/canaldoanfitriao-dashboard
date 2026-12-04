@@ -30,6 +30,9 @@ function ehLpPublica(p: string): boolean {
     p === "/max" || p.startsWith("/max/") ||
     // Variante da LP do Max pra tráfego frio.
     p === "/max-ia" ||
+    // Link de agendamento que o Max manda pro lead (a rota de API repassa
+    // pro Téo com o CRON_SECRET; só agenda quem conversou com o Max).
+    p === "/agendar" || p === "/api/agendar" ||
     // Decks de venda (HTML no bucket público, ver src/lib/deck-publico.ts).
     p === "/deck-black" || p === "/deck-gigantes" || p === "/deck-alfaiate" ||
     // LP do Checklist Essencial (HTML no bucket público, ver src/app/checklist-essencial).
