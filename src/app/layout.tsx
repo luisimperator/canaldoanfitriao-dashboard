@@ -4,7 +4,7 @@ import "./globals.css";
 import { Sidebar } from "@/components/Sidebar";
 import { PwaRegister } from "@/components/PwaRegister";
 import { getAccess } from "@/lib/supabase-server";
-import { ADMIN_TAB, TABS, canAccess } from "@/lib/access";
+import { ADMIN_ONLY_TABS, TABS, canAccess } from "@/lib/access";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -44,7 +44,7 @@ export default async function RootLayout({
   // canAccess mapeia subpáginas pra aba dona (ex.: /financeiro/provisao →
   // /financeiro), então quem tem Financeiro liberado vê os subitens também.
   const visibleTabs = TABS.filter((t) => canAccess(t.href, access));
-  if (access.isAdmin) visibleTabs.push(ADMIN_TAB);
+  if (access.isAdmin) visibleTabs.push(...ADMIN_ONLY_TABS);
 
   return (
     <html lang="pt-BR" className={`${geistSans.variable} h-full antialiased`} suppressHydrationWarning>

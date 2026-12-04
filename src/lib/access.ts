@@ -50,6 +50,19 @@ export const ADMIN_TAB: TabDef = {
   section: "Configurações",
 };
 
+// Fichas do formulário público /diagnostico (leads pra call): só gestor
+// (app_access.is_admin), igual Usuários. Não entra em TABS, então não dá pra
+// liberar pra não-gestor na tela de Usuários. O banco também trava (RLS).
+export const DIAG_TAB: TabDef = {
+  href: "/fichas-diagnostico",
+  label: "Fichas de diagnóstico",
+  icon: "📋",
+  section: "Comercial",
+};
+
+/** Abas só de gestor (admin). */
+export const ADMIN_ONLY_TABS: TabDef[] = [DIAG_TAB, ADMIN_TAB];
+
 export const ALL_TAB_HREFS = TABS.map((t) => t.href);
 
 export interface Access {
@@ -68,8 +81,8 @@ export function tabForPath(pathname: string): string | null {
       return t.href;
     }
   }
-  if (pathname === ADMIN_TAB.href || pathname.startsWith(ADMIN_TAB.href + "/")) {
-    return ADMIN_TAB.href;
+  for (const t of ADMIN_ONLY_TABS) {
+    if (pathname === t.href || pathname.startsWith(t.href + "/")) return t.href;
   }
   return null;
 }
@@ -78,7 +91,7 @@ export function tabForPath(pathname: string): string | null {
 export function canAccess(pathname: string, access: Pick<Access, "isAdmin" | "tabs">): boolean {
   const tab = tabForPath(pathname);
   if (tab === null) return true; // rota não mapeada (não é aba) — não bloqueia aqui
-  if (tab === ADMIN_TAB.href) return access.isAdmin;
+  if (ADMIN_ONLY_TABS.some((t) => t.href === tab)) return access.isAdmin;
   if (access.isAdmin) return true;
   return access.tabs.includes(tab);
 }
