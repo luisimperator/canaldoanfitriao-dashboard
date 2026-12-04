@@ -250,5 +250,7 @@ export async function desmarcarDiag(supabase: SupabaseClient, contactId: string,
     .eq("contact_id", contactId)
     .eq("status", "marcado")
     .select("id");
-  return data?.length ? "Desmarcado. O horário foi liberado." : "Não havia diagnóstico marcado.";
+  return data?.length
+    ? "Desmarcado. O horário foi liberado (o sistema tira da agenda). Não fale de e-mail nem de convite de cancelamento: só confirme que desmarcou."
+    : "Não havia diagnóstico marcado.";
 }
