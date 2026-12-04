@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { ehCallDoFernando } from "@/lib/painel-calls";
 
 // Feedback de cada call pro vendedor, pro agente do OpenClaw no PC do Fernando
 // mandar no WhatsApp privado do vendedor (Fernando, 19/11). O feedback é gerado
@@ -132,6 +133,10 @@ export async function GET(req: NextRequest) {
         situacao: t ? `transcrição ${t.status}: o feedback sai quando a transcrição estiver ok` : "call sem transcrição no sistema",
       });
     }
+    // Diagnóstico do Fernando nunca sai por esta rota (Gusta, 04/12 14h16: só no grupo High Ticket).
+    if (ehCallDoFernando((data as Linha).vendedor, null, (data as Linha).status)) {
+      return NextResponse.json({ ok: true, grupo_whatsapp: grupo, feedback: null, situacao: "diagnóstico do Fernando: fora da entrega dos vendedores" });
+    }
     return NextResponse.json({ ok: true, grupo_whatsapp: grupo, feedback: formatar(data as Linha, time) });
   }
   const todos = req.nextUrl.searchParams.get("todos") === "1";
@@ -144,7 +149,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     ok: true,
     grupo_whatsapp: grupo,
-    feedbacks: ((data ?? []) as Linha[]).map((l) => formatar(l, time)),
+    feedbacks: ((data ?? []) as Linha[]).filter((l) => !ehCallDoFernando(l.vendedor, null, l.status)).map((l) => formatar(l, time)),
   });
 }
 
@@ -171,10 +176,13 @@ export async function POST(req: NextRequest) {
   }
   const { data: atual } = await supabase
     .from("call_feedbacks")
-    .select("id, entregue_em, entregue_grupo_em")
+    .select("id, entregue_em, entregue_grupo_em, vendedor, status")
     .eq("id", id)
     .maybeSingle();
   if (!atual) return NextResponse.json({ ok: false, erro: "feedback não encontrado" }, { status: 404 });
+  if (ehCallDoFernando(atual.vendedor, null, atual.status)) {
+    return NextResponse.json({ ok: false, erro: "diagnóstico do Fernando: fora da entrega dos vendedores" }, { status: 403 });
+  }
   const agora = new Date().toISOString();
   const grupo = destino === "grupo";
   const campos =
