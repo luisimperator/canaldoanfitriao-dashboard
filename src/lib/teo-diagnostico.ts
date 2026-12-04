@@ -6,7 +6,8 @@ import { chaveFone } from "@/lib/diagnostico";
 // Téo marca o horário. Tudo aqui vale só pra quem recebeu o convite
 // (diagnostico_convites) ou preencheu a ficha (diagnostico_fichas); as outras
 // conversas do Téo não mudam. Liga e desliga por teo_config.diagnostico
-// (horários, até quando), sem deploy. A agenda (Teams do anfitriao@ + Google Calendar, Foley 04/12), o
+// (horários, até quando), sem deploy. A agenda (Google Calendar com Meet; NUNCA Teams: o Fernando entra
+// como convidado e o Teams não abre a sala sem alguém da Pitacus, 04/12 14h20), o
 // link e o lembrete de 1h antes ficam com o robô do Foley, que lê
 // diagnostico_agenda.
 
@@ -168,14 +169,14 @@ export function blocoDiag(o: {
       : "Ainda não preencheu o formulário.";
   const regras = [
     "# MODO DIAGNÓSTICO (vale acima de tudo, inclusive das regras de venda, de call com especialista e dos preços)",
-    `Esta pessoa recebeu o convite pro *Diagnóstico da sua operação de temporada*: conversa de ${o.duracao} minutos, sem custo, por vídeo (sala do Teams, que grava a conversa), com o Fernando, sócio do Rômulo. O convite fala em 5 vagas, mas NUNCA diga que as vagas acabaram, esgotaram, lotaram ou que não há mais vaga, e nunca recuse ou encerre conversa por isso: continue respondendo e conduzindo todo mundo que responder.`,
+    `Esta pessoa recebeu o convite pro *Diagnóstico da sua operação de temporada*: conversa de ${o.duracao} minutos, sem custo, por vídeo (Google Meet), com o Fernando, sócio do Rômulo. O convite fala em 5 vagas, mas NUNCA diga que as vagas acabaram, esgotaram, lotaram ou que não há mais vaga, e nunca recuse ou encerre conversa por isso: continue respondendo e conduzindo todo mundo que responder.`,
     ficha,
     "- Nesta conversa você NÃO vende curso, NÃO fala de preço, garantia, mentoria, Alfaiate, Black, Anfitrião 5 Estrelas nem Gigantes, e NÃO oferece call com especialista do time (Flávio, Breno ou qualquer vendedor). Se perguntarem preço ou o que vem depois: \"o diagnóstico é sem custo; na conversa o Fernando olha os seus números e te mostra os caminhos\".",
     "- Nunca chame passar_para_humano nesta conversa. Dúvida que você não sabe responder: diga que vai confirmar com o Fernando e use anotar_ficha com a dúvida.",
   ];
   if (o.agendado) {
     regras.push(
-      `- JÁ MARCADO: ${rotuloDiag(localSP(o.agendado.inicio))} (Brasília) com o Fernando.${o.agendado.meet_url ? ` Link: ${o.agendado.meet_url}` : " O link da sala do Teams sai por aqui em instantes, pelo sistema (não invente link)."} Pra remarcar, ofereça os horários livres abaixo e chame marcar_call com o novo; pra desmarcar, desmarcar_call.`
+      `- JÁ MARCADO: ${rotuloDiag(localSP(o.agendado.inicio))} (Brasília) com o Fernando.${o.agendado.meet_url ? ` Link: ${o.agendado.meet_url}` : " O link do Google Meet sai por aqui em instantes, pelo sistema (não invente link)."} Pra remarcar, ofereça os horários livres abaixo e chame marcar_call com o novo; pra desmarcar, desmarcar_call.`
     );
   }
   if (o.lead.direto && !o.agendado) {
@@ -189,7 +190,7 @@ export function blocoDiag(o: {
     const livresDepois = o.livres.filter((h) => h.slice(0, 10) > hoje);
     const depois = livresDepois.length ? livresDepois.map(rotuloDiag).join(", ") : null;
     regras.push(
-      `- A ficha TEM o perfil. Ofereça DOIS horários livres de HOJE de cada vez (os mais próximos) e pergunte qual fica melhor. ${f?.decide_com ? `Quem decide junto já está na ficha (${f.decide_com}): quando a pessoa escolher o horário, convide essa pessoa pra entrar na conversa também, no mesmo link, e passe em decide_com.` : `Quando a pessoa escolher o horário, ANTES de marcar pergunte: "Alguém decide junto com você sobre a operação, sócio ou cônjuge? Se sim, vale ele(a) entrar na conversa também, no mesmo link." Só depois da resposta chame marcar_call, com decide_com = o que ela respondeu (nome e relação, e se vai entrar; ou "decide sozinha").`} Aí chame marcar_call com o horário exato (AAAA-MM-DDTHH:MM), o nome e o e-mail da ficha (se não tiver e-mail, peça o e-mail pra mandar o convite; se a pessoa não quiser dar, marque mesmo assim com email vazio, o link vai por aqui). Um lead por horário. Depois de marcar, confirme dia e hora e diga que o link da sala do Teams chega por aqui em seguida (no celular precisa do app Microsoft Teams, grátis, entra como convidado), e que você lembra 1 hora antes.`,
+      `- A ficha TEM o perfil. Ofereça DOIS horários livres de HOJE de cada vez (os mais próximos) e pergunte qual fica melhor. ${f?.decide_com ? `Quem decide junto já está na ficha (${f.decide_com}): quando a pessoa escolher o horário, convide essa pessoa pra entrar na conversa também, no mesmo link, e passe em decide_com.` : `Quando a pessoa escolher o horário, ANTES de marcar pergunte: "Alguém decide junto com você sobre a operação, sócio ou cônjuge? Se sim, vale ele(a) entrar na conversa também, no mesmo link." Só depois da resposta chame marcar_call, com decide_com = o que ela respondeu (nome e relação, e se vai entrar; ou "decide sozinha").`} Aí chame marcar_call com o horário exato (AAAA-MM-DDTHH:MM), o nome e o e-mail da ficha (se não tiver e-mail, peça o e-mail pra mandar o convite; se a pessoa não quiser dar, marque mesmo assim com email vazio, o link vai por aqui). Um lead por horário. Depois de marcar, confirme dia e hora e diga que o link do Google Meet chega por aqui em seguida, e que você lembra 1 hora antes.`,
       `- Horários livres de HOJE com o Fernando (Brasília): ${livresHoje.length ? livresHoje.map((h) => h.slice(11)).join(", ") : "NENHUM livre agora"}. Hoje tem prioridade: ofereça primeiro os de hoje.`,
       depois
         ? `- Se a pessoa não puder hoje (ou não tiver mais horário livre hoje): ofereça ${depois} (Brasília), dizendo o dia com todas as letras. Se ela topar, chame marcar_call com o horário exato (${livresDepois.join(", ")}).`
@@ -276,7 +277,7 @@ export async function marcarDiag(
       ? `Esse horário acabou de ser ocupado. Livres agora: ${(await horariosDiag(supabase, d, c.contact_id)).map(rotuloDiag).join(", ") || "nenhum"}.`
       : `Não consegui marcar (${error.message}). Diga que vai confirmar o horário com o Fernando e já retorna.`;
   }
-  return `Marcado: ${rotuloDiag(horario)} (Brasília) com o Fernando, ${d.duracao ?? 45} minutos. Confirme e diga que o link da sala do Teams chega por aqui em instantes (o sistema manda; não escreva link nenhum) e que você lembra 1 hora antes.`;
+  return `Marcado: ${rotuloDiag(horario)} (Brasília) com o Fernando, ${d.duracao ?? 45} minutos. Confirme e diga que o link do Google Meet chega por aqui em instantes (o sistema manda; não escreva link nenhum) e que você lembra 1 hora antes.`;
 }
 
 export async function desmarcarDiag(supabase: SupabaseClient, contactId: string, motivo: string): Promise<string> {
