@@ -4019,7 +4019,7 @@ function soDigitos(s: unknown): string {
 async function contatoDoMax(
   supabase: SupabaseClient,
   tel: string
-): Promise<{ id: string; name: string | null } | null> {
+): Promise<{ id: string; name: string | null; phone: string | null } | null> {
   if (tel.length < 10) return null;
   const { data } = await supabase
     .from("max_contacts")
@@ -4027,8 +4027,8 @@ async function contatoDoMax(
     .or(`phone.like.*${tel.slice(-8)},claimed_phone.like.*${tel.slice(-8)}`)
     .order("last_seen_at", { ascending: false, nullsFirst: false })
     .limit(1);
-  const c = (data ?? [])[0] as { id: string; name: string | null } | undefined;
-  return c ? { id: c.id, name: c.name } : null;
+  const c = (data ?? [])[0] as { id: string; name: string | null; phone: string | null } | undefined;
+  return c ? { id: c.id, name: c.name, phone: c.phone } : null;
 }
 
 async function fichaDoMax(supabase: SupabaseClient, maxId: string): Promise<string> {
@@ -4137,11 +4137,31 @@ async function agendarPeloMax(p: PedidoMax): Promise<Response> {
     remarcada: false,
   }).catch(() => null);
   const { data: comLink } = await supabase.from("teo_calls").select("meet_url").eq("id", nova.id).maybeSingle();
+  const sala = (comLink?.meet_url as string | null) ?? null;
+  // Nota interna pro Max (a ponte da VPS entrega na conversa dele, o lead não
+  // vê): ele fica sabendo da call e faz os lembretes, que o Téo não faz aqui.
+  await supabase
+    .from("max_notas")
+    .insert({
+      contact_id: max.id,
+      telefone: soDigitos(max.phone) || tel,
+      tipo: "contexto",
+      autor: "Agenda do painel",
+      texto:
+        `Equipe (agenda): ${nome} marcou a call pelo link de agendamento: ${quando}, com ${primeiroNomeVendedor(slot.vendedor)}, ` +
+        `por vídeo no Teams, 20 min. ${sala ? `Link da sala: ${sala}. ` : "O convite com o link da sala foi pro e-mail do lead. "}` +
+        "O Téo não acompanha essa call: confirma com o lead na véspera (ou de manhã, se for hoje) e manda o link da sala uns 15 min antes. " +
+        "Se ele não puder, manda o link de agendamento de novo pra escolher outro horário.",
+    })
+    .then(
+      () => null,
+      () => null
+    );
   return NextResponse.json({
     ok: true,
     horario,
     especialista: primeiroNomeVendedor(slot.vendedor),
-    link: (comLink?.meet_url as string | null) ?? null,
+    link: sala,
   });
 }
 
