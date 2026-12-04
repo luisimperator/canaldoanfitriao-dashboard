@@ -99,6 +99,22 @@ function localSP(iso: string): string {
     .slice(0, 16);
 }
 
+const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+/** Data de hoje em Brasília (AAAA-MM-DD). */
+function hojeSP(): string {
+  return localSP(new Date().toISOString()).slice(0, 10);
+}
+
+/** "2026-12-07T11:00" -> "segunda 07/12 às 11:00"; se for hoje, "hoje às 13:30". */
+export function rotuloDiag(local: string): string {
+  const dia = local.slice(0, 10);
+  const hora = local.slice(11, 16);
+  if (dia === hojeSP()) return `hoje às ${hora}`;
+  const d = new Date(`${dia}T12:00:00-03:00`);
+  return `${DIAS[d.getUTCDay()]} ${dia.slice(8, 10)}/${dia.slice(5, 7)} às ${hora}`;
+}
+
 /** Horários livres (AAAA-MM-DDTHH:MM, Brasília): um lead por horário, 30 min de antecedência. */
 export async function horariosDiag(supabase: SupabaseClient, d: DiagConfig, contactId: string): Promise<string[]> {
   const { data: marcados } = await supabase
@@ -159,21 +175,26 @@ export function blocoDiag(o: {
   ];
   if (o.agendado) {
     regras.push(
-      `- JÁ MARCADO: ${localSP(o.agendado.inicio).replace("T", " às ")} (Brasília) com o Fernando.${o.agendado.meet_url ? ` Link: ${o.agendado.meet_url}` : " O link do Google Meet sai por aqui em instantes, pelo sistema (não invente link)."} Pra remarcar, ofereça os horários livres abaixo e chame marcar_call com o novo; pra desmarcar, desmarcar_call.`
+      `- JÁ MARCADO: ${rotuloDiag(localSP(o.agendado.inicio))} (Brasília) com o Fernando.${o.agendado.meet_url ? ` Link: ${o.agendado.meet_url}` : " O link do Google Meet sai por aqui em instantes, pelo sistema (não invente link)."} Pra remarcar, ofereça os horários livres abaixo e chame marcar_call com o novo; pra desmarcar, desmarcar_call.`
     );
   }
   if (o.lead.direto && !o.agendado) {
     regras.push(
       `- O convite tinha dois botões, "Quero uma vaga" e "Agora não". "Quero uma vaga" ou qualquer sim = já ofereça os horários (abaixo), sem pedir formulário nem fazer perguntas de qualificação. "Agora não" ou qualquer não = agradeça em UMA frase curta e encerre, sem insistir, sem oferecer outra coisa e sem mandar mais nada depois.`,
-      `- Se lotou hoje: diga que as vagas de hoje acabaram e que você vai ver com o Fernando um horário na segunda-feira e já chama por aqui; chame marcar_call com horario "outro_dia" e no resumo "lotou hoje: segunda-feira" (mais o período, se a pessoa disser).`
     );
   }
   if (o.lead.perfil === "perfil") {
+    const hoje = hojeSP();
+    const livresHoje = o.livres.filter((h) => h.slice(0, 10) === hoje);
+    const livresDepois = o.livres.filter((h) => h.slice(0, 10) > hoje);
+    const depois = livresDepois.length ? livresDepois.map(rotuloDiag).join(", ") : null;
     regras.push(
-      `- A ficha TEM o perfil. Ofereça DOIS horários livres de cada vez (os mais próximos), pergunte qual fica melhor e, quando a pessoa escolher, chame marcar_call com o horário exato (AAAA-MM-DDTHH:MM), o nome e o e-mail da ficha (se não tiver e-mail, peça o e-mail pra mandar o convite; se a pessoa não quiser dar, marque mesmo assim com email vazio, o link vai por aqui). Um lead por horário. Depois de marcar, confirme dia e hora e diga que o link do Google Meet chega por aqui em seguida, e que você lembra 1 hora antes.`,
-      `- Horários livres de hoje com o Fernando (Brasília): ${o.livres.length ? o.livres.map((h) => h.slice(11)).join(", ") : "NENHUM (lotou)"}.`,
-      "- Se nenhum servir ou pedir outro dia: não invente horário. Pergunte o dia e o período que ficam bons, diga que vai ver a agenda do Fernando e já retorna, e chame marcar_call com horario \"outro_dia\" e no resumo o dia/período que a pessoa pediu.",
-      `- Se lotou: diga que as vagas de hoje acabaram, pergunte o melhor dia e período e chame marcar_call com horario "outro_dia".`
+      `- A ficha TEM o perfil. Ofereça DOIS horários livres de HOJE de cada vez (os mais próximos), pergunte qual fica melhor e, quando a pessoa escolher, chame marcar_call com o horário exato (AAAA-MM-DDTHH:MM), o nome e o e-mail da ficha (se não tiver e-mail, peça o e-mail pra mandar o convite; se a pessoa não quiser dar, marque mesmo assim com email vazio, o link vai por aqui). Um lead por horário. Depois de marcar, confirme dia e hora e diga que o link do Google Meet chega por aqui em seguida, e que você lembra 1 hora antes.`,
+      `- Horários livres de HOJE com o Fernando (Brasília): ${livresHoje.length ? livresHoje.map((h) => h.slice(11)).join(", ") : "NENHUM (lotou)"}. Hoje tem prioridade: ofereça primeiro os de hoje.`,
+      depois
+        ? `- Se a pessoa não puder hoje (ou hoje lotou): ofereça ${depois} (Brasília), dizendo o dia com todas as letras. Se ela topar, chame marcar_call com o horário exato (${livresDepois.join(", ")}).`
+        : "- Não há horário livre depois de hoje na agenda do diagnóstico.",
+      `- Se ${depois ? "esse também não der" : "hoje não der"} (ou ela pedir outro dia): não invente horário e não ofereça outro. Pergunte o dia e o período que ficam bons, diga que a equipe volta por aqui pra marcar com ela, e chame marcar_call com horario "outro_dia" e no resumo o dia/período que a pessoa pediu.`
     );
   } else if (o.lead.perfil === "sem_perfil") {
     regras.push(
@@ -207,7 +228,7 @@ export async function marcarDiag(
       status: "outro_dia",
       pedido: args.resumo,
     });
-    return "Anotado o pedido de outro dia. Diga que vai ver a agenda do Fernando e já retorna; não confirme horário nenhum.";
+    return "Anotado o pedido de outro dia. Diga que a equipe volta por aqui pra marcar com ela; não confirme horário nenhum.";
   }
   if (lead.perfil !== "perfil") {
     return "Esta pessoa ainda não tem ficha com perfil: não marque. Peça o formulário (ou, se sem perfil, siga a instrução do modo diagnóstico).";
@@ -215,7 +236,7 @@ export async function marcarDiag(
   const livres = await horariosDiag(supabase, d, c.contact_id);
   const horario = h.slice(0, 16);
   if (!livres.includes(horario)) {
-    return `Esse horário não está livre. Livres agora: ${livres.map((x) => x.slice(11)).join(", ") || "nenhum"}.`;
+    return `Esse horário não está livre. Livres agora: ${livres.map(rotuloDiag).join(", ") || "nenhum"}.`;
   }
   if (!nome) return "Ainda não marquei: falta o nome. Pergunte como a pessoa se chama e chame marcar_call de novo com nome.";
   const email = (args.email ?? "").trim().toLowerCase() || lead.ficha?.email?.toLowerCase() || null;
@@ -237,10 +258,10 @@ export async function marcarDiag(
   });
   if (error) {
     return /duplicate|unique/i.test(error.message)
-      ? `Esse horário acabou de ser ocupado. Livres agora: ${(await horariosDiag(supabase, d, c.contact_id)).map((x) => x.slice(11)).join(", ") || "nenhum"}.`
+      ? `Esse horário acabou de ser ocupado. Livres agora: ${(await horariosDiag(supabase, d, c.contact_id)).map(rotuloDiag).join(", ") || "nenhum"}.`
       : `Não consegui marcar (${error.message}). Diga que vai confirmar o horário com o Fernando e já retorna.`;
   }
-  return `Marcado: hoje às ${horario.slice(11)} (Brasília) com o Fernando, ${d.duracao ?? 45} minutos. Confirme e diga que o link do Google Meet chega por aqui em instantes (o sistema manda; não escreva link nenhum) e que você lembra 1 hora antes.`;
+  return `Marcado: ${rotuloDiag(horario)} (Brasília) com o Fernando, ${d.duracao ?? 45} minutos. Confirme e diga que o link do Google Meet chega por aqui em instantes (o sistema manda; não escreva link nenhum) e que você lembra 1 hora antes.`;
 }
 
 export async function desmarcarDiag(supabase: SupabaseClient, contactId: string, motivo: string): Promise<string> {
