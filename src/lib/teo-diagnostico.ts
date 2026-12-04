@@ -189,7 +189,7 @@ export function blocoDiag(o: {
     const livresDepois = o.livres.filter((h) => h.slice(0, 10) > hoje);
     const depois = livresDepois.length ? livresDepois.map(rotuloDiag).join(", ") : null;
     regras.push(
-      `- A ficha TEM o perfil. Ofereça DOIS horários livres de HOJE de cada vez (os mais próximos), pergunte qual fica melhor e, quando a pessoa escolher, chame marcar_call com o horário exato (AAAA-MM-DDTHH:MM), o nome e o e-mail da ficha (se não tiver e-mail, peça o e-mail pra mandar o convite; se a pessoa não quiser dar, marque mesmo assim com email vazio, o link vai por aqui). Um lead por horário. Depois de marcar, confirme dia e hora e diga que o link da sala do Teams chega por aqui em seguida (no celular precisa do app Microsoft Teams, grátis, entra como convidado), e que você lembra 1 hora antes.`,
+      `- A ficha TEM o perfil. Ofereça DOIS horários livres de HOJE de cada vez (os mais próximos) e pergunte qual fica melhor. ${f?.decide_com ? `Quem decide junto já está na ficha (${f.decide_com}): quando a pessoa escolher o horário, convide essa pessoa pra entrar na conversa também, no mesmo link, e passe em decide_com.` : `Quando a pessoa escolher o horário, ANTES de marcar pergunte: "Alguém decide junto com você sobre a operação, sócio ou cônjuge? Se sim, vale ele(a) entrar na conversa também, no mesmo link." Só depois da resposta chame marcar_call, com decide_com = o que ela respondeu (nome e relação, e se vai entrar; ou "decide sozinha").`} Aí chame marcar_call com o horário exato (AAAA-MM-DDTHH:MM), o nome e o e-mail da ficha (se não tiver e-mail, peça o e-mail pra mandar o convite; se a pessoa não quiser dar, marque mesmo assim com email vazio, o link vai por aqui). Um lead por horário. Depois de marcar, confirme dia e hora e diga que o link da sala do Teams chega por aqui em seguida (no celular precisa do app Microsoft Teams, grátis, entra como convidado), e que você lembra 1 hora antes.`,
       `- Horários livres de HOJE com o Fernando (Brasília): ${livresHoje.length ? livresHoje.map((h) => h.slice(11)).join(", ") : "NENHUM livre agora"}. Hoje tem prioridade: ofereça primeiro os de hoje.`,
       depois
         ? `- Se a pessoa não puder hoje (ou não tiver mais horário livre hoje): ofereça ${depois} (Brasília), dizendo o dia com todas as letras. Se ela topar, chame marcar_call com o horário exato (${livresDepois.join(", ")}).`
@@ -214,7 +214,7 @@ export async function marcarDiag(
   d: DiagConfig,
   c: { contact_id: string; nome: string | null; telefone: string | null },
   lead: DiagLead,
-  args: { horario: string; email: string; resumo: string; nome?: string }
+  args: { horario: string; email: string; resumo: string; nome?: string; decide_com?: string }
 ): Promise<string> {
   const h = args.horario.trim();
   const nome = (args.nome ?? "").trim() || lead.ficha?.nome || c.nome || null;
@@ -238,6 +238,20 @@ export async function marcarDiag(
   if (!livres.includes(horario)) {
     return `Esse horário não está livre. Livres agora: ${livres.map(rotuloDiag).join(", ") || "nenhum"}.`;
   }
+  // Gusta 04/12 14h26: convite direto pula o formulário (pergunta 12, "Quem decide com você?").
+  // Sem resposta da ficha, o Téo pergunta antes de marcar; sem isso, não marca.
+  const { data: antes } = await supabase
+    .from("diagnostico_agenda")
+    .select("decide_com")
+    .eq("contact_id", c.contact_id)
+    .not("decide_com", "is", null)
+    .order("criado_em", { ascending: false })
+    .limit(1);
+  const decideCom =
+    (args.decide_com ?? "").trim() || lead.ficha?.decide_com?.trim() || String(antes?.[0]?.decide_com ?? "").trim();
+  if (!decideCom) {
+    return 'Ainda não marquei: falta perguntar quem decide junto. Pergunte "Alguém decide junto com você sobre a operação, sócio ou cônjuge? Se sim, vale ele(a) entrar na conversa também, no mesmo link." e chame marcar_call de novo com decide_com (ou "decide sozinha").';
+  }
   if (!nome) return "Ainda não marquei: falta o nome. Pergunte como a pessoa se chama e chame marcar_call de novo com nome.";
   const email = (args.email ?? "").trim().toLowerCase() || lead.ficha?.email?.toLowerCase() || null;
   // Remarcação: a nova substitui a antiga (o robô apaga os eventos da antiga).
@@ -255,6 +269,7 @@ export async function marcarDiag(
     inicio: `${horario}:00-03:00`,
     status: "marcado",
     pedido: args.resumo,
+    decide_com: decideCom,
   });
   if (error) {
     return /duplicate|unique/i.test(error.message)

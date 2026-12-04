@@ -740,6 +740,11 @@ const TOOLS: Anthropic.Tool[] = [
           type: "string",
           description: "Nome do lead como ele disse (ao menos o primeiro nome). Obrigatório quando Sobre o lead mostra \"(sem nome)\".",
         },
+        decide_com: {
+          type: "string",
+          description:
+            "Só no modo diagnóstico (obrigatório lá): quem decide junto com a pessoa sobre a operação, como ela respondeu (ex.: 'marido Mauro, vai entrar na call', 'sócio João, não vai entrar', 'decide sozinha').",
+        },
         resumo: {
           type: "string",
           description:
@@ -931,7 +936,7 @@ export async function rodarTeo(opts: {
   semCall?: string | null;
   /** sem horário hoje nem amanhã: o próximo dia com agenda (ex.: "segunda (23/11), 2026-11-23") */
   proximoDiaAgenda?: string | null;
-  marcarCall: (args: { horario: string; email: string; resumo: string; nome?: string }) => Promise<string>;
+  marcarCall: (args: { horario: string; email: string; resumo: string; nome?: string; decide_com?: string }) => Promise<string>;
   /** combina de voltar num dia depois de amanhã (call no próprio dia); devolve o que dizer ao Téo */
   voltarNoDia?: (args: { dia: string; motivo: string }) => Promise<string>;
   /** desmarca a call do lead e libera o horário; devolve o que dizer ao Téo */
@@ -1057,6 +1062,7 @@ export async function rodarTeo(opts: {
             email: input.email ?? "",
             resumo: input.resumo ?? "",
             nome: input.nome ?? "",
+            decide_com: input.decide_com ?? "",
           });
           results.push({ type: "tool_result", tool_use_id: b.id, content: out });
         } else if (b.name === "voltar_no_dia") {
