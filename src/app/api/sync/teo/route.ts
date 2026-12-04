@@ -18,6 +18,7 @@ import {
   type MsgUnnichat,
   type RevisaoAcompanhamento,
 } from "@/lib/teo";
+import { varrerConvitesDiag } from "@/lib/teo-diag-varredura";
 import { agendadoDoLead, blocoDiag, desmarcarDiag, diagAtivo, diagDoLead, horariosDiag, marcarDiag, type DiagConfig } from "@/lib/teo-diagnostico";
 
 // Téo, versão 1: roda a cada minuto (cron da Vercel). Para cada conversa
@@ -3995,6 +3996,11 @@ async function rodar() {
   const calls = await cuidarDasCalls(supabase, cfg as Config);
   const black = await cuidarDaBlack(supabase, cfg as Config).catch(() => [] as string[]);
   const inscritos = await autoInscrever(supabase, cfg as Config);
+  // Resposta ao convite do Diagnóstico que o Unnichat não avisou (Liziane, 04/12).
+  const varredura = await varrerConvitesDiag(supabase, cfg as Config).catch(async (e) => {
+    await log(supabase, "erro", { erro: `varredura diag: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) });
+    return [] as string[];
+  });
   const tags = await marcarTag(supabase, cfg as Config);
   // Notas da equipe (WhatsApp do Téo no painel) antes da fila: "Agir agora"
   // roda já nesta rodada.
@@ -4031,7 +4037,7 @@ async function rodar() {
   }
   await Promise.all(Array.from({ length: PARALELO }, () => pista()));
 
-  return NextResponse.json({ ok: true, calls, black, inscritos, tags, notas, resultado, ms: Date.now() - inicio });
+  return NextResponse.json({ ok: true, calls, black, inscritos, varredura, tags, notas, resultado, ms: Date.now() - inicio });
 }
 
 // Agendamento pelo Max (Fernando, 04/12: "se for pra mandar, sugere call e
