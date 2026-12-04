@@ -35,7 +35,12 @@ export interface DiagLead {
     periodo: string | null;
   } | null;
   convidado: boolean;
+  /** recebeu o convite DIRETO (16+ imóveis, Gusta 04/12 10h54): perfil já confirmado, sem formulário */
+  direto: boolean;
 }
+
+/** Templates do convite direto (botões "Quero uma vaga" / "Agora não"): id no Unnichat do Téo e nomes. */
+export const TPL_DIRETO = ["2271647186897609", "diag_convite_direto", "max_diag_convite_direto"];
 
 export function diagAtivo(cfg: { diagnostico?: DiagConfig | null }): DiagConfig | null {
   const d = cfg.diagnostico;
@@ -52,7 +57,7 @@ export async function diagDoLead(
   if (!chave) return null;
   const teste = (d.telefones_teste ?? []).some((t) => chaveFone(t) === chave);
   const [{ data: convites }, { data: fichas }] = await Promise.all([
-    supabase.from("diagnostico_convites").select("chave").eq("chave", chave).limit(1),
+    supabase.from("diagnostico_convites").select("chave, template").eq("chave", chave).limit(1),
     supabase
       .from("diagnostico_fichas")
       .select("id, status, nome, email, imoveis_faixa, faturamento_faixa, dificuldade, meta_12m, decide_com, periodo, teste")
@@ -63,9 +68,11 @@ export async function diagDoLead(
   ]);
   const ficha = (fichas ?? []).find((f) => !f.teste || teste) ?? null;
   const convidado = (convites ?? []).length > 0;
+  const direto = (convites ?? []).some((cv) => TPL_DIRETO.includes(String(cv.template ?? "")));
   if (!ficha && !convidado) return null;
   return {
-    perfil: ficha ? (ficha.status as "perfil" | "sem_perfil") : "sem_ficha",
+    // Convite direto: o perfil já foi confirmado pela pré-seleção (não passa pelo formulário).
+    perfil: direto ? "perfil" : ficha ? (ficha.status as "perfil" | "sem_perfil") : "sem_ficha",
     ficha: ficha
       ? {
           id: ficha.id as string,
@@ -80,6 +87,7 @@ export async function diagDoLead(
         }
       : null,
     convidado,
+    direto,
   };
 }
 
@@ -139,7 +147,9 @@ export function blocoDiag(o: {
       ]
         .filter(Boolean)
         .join("; ")
-    : "Ainda não preencheu o formulário.";
+    : o.lead.direto
+      ? "Recebeu o convite DIRETO (sem formulário): o perfil já está confirmado pela equipe."
+      : "Ainda não preencheu o formulário.";
   const regras = [
     "# MODO DIAGNÓSTICO (vale acima de tudo, inclusive das regras de venda, de call com especialista e dos preços)",
     `Esta pessoa recebeu o convite pro *Diagnóstico da sua operação de temporada*: conversa de ${o.duracao} minutos, sem custo, por vídeo (Google Meet), com o Fernando, sócio do Rômulo. São 5 vagas.`,
@@ -152,9 +162,15 @@ export function blocoDiag(o: {
       `- JÁ MARCADO: ${localSP(o.agendado.inicio).replace("T", " às ")} (Brasília) com o Fernando.${o.agendado.meet_url ? ` Link: ${o.agendado.meet_url}` : " O link do Google Meet sai por aqui em instantes, pelo sistema (não invente link)."} Pra remarcar, ofereça os horários livres abaixo e chame marcar_call com o novo; pra desmarcar, desmarcar_call.`
     );
   }
+  if (o.lead.direto && !o.agendado) {
+    regras.push(
+      `- O convite tinha dois botões, "Quero uma vaga" e "Agora não". "Quero uma vaga" ou qualquer sim = já ofereça os horários (abaixo), sem pedir formulário nem fazer perguntas de qualificação. "Agora não" ou qualquer não = agradeça em UMA frase curta e encerre, sem insistir, sem oferecer outra coisa e sem mandar mais nada depois.`,
+      `- Se lotou hoje: diga que as vagas de hoje acabaram e que você vai ver com o Fernando um horário na segunda-feira e já chama por aqui; chame marcar_call com horario "outro_dia" e no resumo "lotou hoje: segunda-feira" (mais o período, se a pessoa disser).`
+    );
+  }
   if (o.lead.perfil === "perfil") {
     regras.push(
-      `- A ficha TEM o perfil. Ofereça DOIS horários livres de cada vez (os mais próximos), pergunte qual fica melhor e, quando a pessoa escolher, chame marcar_call com o horário exato (AAAA-MM-DDTHH:MM), o nome e o e-mail da ficha (se não tiver e-mail, peça). Um lead por horário. Depois de marcar, confirme dia e hora e diga que o link do Google Meet chega por aqui em seguida, e que você lembra 1 hora antes.`,
+      `- A ficha TEM o perfil. Ofereça DOIS horários livres de cada vez (os mais próximos), pergunte qual fica melhor e, quando a pessoa escolher, chame marcar_call com o horário exato (AAAA-MM-DDTHH:MM), o nome e o e-mail da ficha (se não tiver e-mail, peça o e-mail pra mandar o convite; se a pessoa não quiser dar, marque mesmo assim com email vazio, o link vai por aqui). Um lead por horário. Depois de marcar, confirme dia e hora e diga que o link do Google Meet chega por aqui em seguida, e que você lembra 1 hora antes.`,
       `- Horários livres de hoje com o Fernando (Brasília): ${o.livres.length ? o.livres.map((h) => h.slice(11)).join(", ") : "NENHUM (lotou)"}.`,
       "- Se nenhum servir ou pedir outro dia: não invente horário. Pergunte o dia e o período que ficam bons, diga que vai ver a agenda do Fernando e já retorna, e chame marcar_call com horario \"outro_dia\" e no resumo o dia/período que a pessoa pediu.",
       `- Se lotou: diga que as vagas de hoje acabaram, pergunte o melhor dia e período e chame marcar_call com horario "outro_dia".`
