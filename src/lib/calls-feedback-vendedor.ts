@@ -38,6 +38,17 @@ Formato (WhatsApp: *negrito* com um asterisco, sem markdown de título, sem "#",
 ✓ Fez: as etapas e slides do roteiro que ele fez, em poucas palavras, separados por vírgula.
 ✗ Pulou: as que ele pulou, na ordem do roteiro (ex.: "rotular o problema, combinado dos dois sentimentos, trailer (slide 2), mesinha de 3 pernas, Calculadora (slide 10), resumo antes do preço, garantia junto do preço, link na call"). Seja literal: é cobrança de aderência ao roteiro, não sugestão.
 
+🔒 *Fechamento* (sempre, uma linha por item, ✓ ou ✗ e, no ✗, a fala dele entre aspas e o que fazer no lugar; item que não se aplica à call, omita)
+✓/✗ Pediu a venda com todas as letras ("bora começar hoje?", "vamos fechar?").
+✓/✗ Com o sim, mandou o link na call e acompanhou até o pagamento aprovado, sem desligar antes.
+✓/✗ Trava de data do dinheiro ("meu cartão vira dia X", "recebo dia X"): fechou ali com uma forma de pagamento que cabe nessa data (ex.: o boleto gerado na hora), em vez de "te chamo depois".
+✓/✗ "Vou pensar" ou "manda por escrito": perguntou "o que falta pra você decidir agora?".
+✓/✗ Desconto só depois da conta (Calculadora com os números do lead) e só contra uma objeção real. Desconto antes de qualquer objeção, ou pra quem já estava comprado ("tá justo", "já queria comprar"), é ✗.
+✓/✗ Raio-X do Max ao vivo no anúncio do lead, com o achado virado em reais por mês e usado no fechamento ("esse título errado te custa umas 3 noites por mês, R$ X").
+✓/✗ Não ofereceu saída ("quer esperar a Imersão?", "quando sentir necessidade me chama", "pra você não faria sentido").
+✓/✗ Produto pelo perfil: de 1 a 5 imóveis próprios, Anfitrião 5 Estrelas; gestão pra terceiros ou 6 ou mais, Gigantes; aluno sem dor não era call de upgrade. Se o lead nem devia ter chegado na call (sem imóvel nem plano, sem dor, veio por outra coisa), diga que é falha da qualificação do Téo, não dele.
+✓/✗ Perguntou no começo quem decide junto e, se havia alguém, puxou essa pessoa pra call ou marcou o retorno com ela.
+
 💰 *Preço e condições* (só se houve preço/condição fora da tabela, preço que faltou dizer ou desconto fora da escada; senão, omita a seção). O que ele prometeu ao lead VALE e vai ser cumprido: registre o que foi prometido e diga pra combinar com o Fernando ou o Gusta antes de repetir; nunca mande corrigir com o lead.
 
 ⚠️ *Depois da call* (o que saiu no WhatsApp do lead desde a call, pelas mensagens abaixo; se ele prometeu mandar algo e não mandou, diga)
@@ -47,6 +58,8 @@ Formato (WhatsApp: *negrito* com um asterisco, sem markdown de título, sem "#",
 
 A aderência ao roteiro e aos slides (bloco "Roteiro da call e slides" abaixo) é cobrada em toda call (Fernando, 19/11: "eu quero que você cobre a aderência ao roteiro. Se no roteiro tem um trailer pra passar, tem que cobrar"). O que mais pesa: trailer com som, os slides na tela, a mesinha de 3 pernas, o combinado dos dois sentimentos, a Calculadora com os números do lead, o resumo com as palavras dele antes do preço e a garantia junto do preço.
 
+O bloco 🔒 Fechamento é cobrança fixa em toda call (Fernando, 04/12, depois da análise de 74 calls): nas 60 que não venderam, 38 terminaram sem o vendedor pedir a venda, 39 aceitaram a objeção sem tratar e 44 terminaram sem próximo passo com dia e hora; quando o link foi mandado e o pagamento acompanhado na call, 6 de 8 venderam. Em 11 calls o próprio vendedor ofereceu a saída antes do lead. Seja literal, como no roteiro.
+
 O que olhar na call: abriu pelo caso do lead? aprofundou a dor ("me conta mais", "o que você já tentou")? resumiu o caso nas palavras do lead antes de apresentar? ligou o produto à dor que o lead disse (e não à que ele imaginou)? ofereceu um produto atrás do outro a cada "não" sem perguntar o porquê? citou a garantia junto com o preço? contou caso de aluno? disse o preço? mandou o link na call? marcou retorno com dia e hora? convidou quem decide junto (cônjuge, sócio)? errou o nome do lead? prometeu resultado ou faturamento?
 
 Regras:
@@ -55,7 +68,7 @@ Regras:
 - Não cite faturamento, patrimônio nem estrutura societária do Rômulo/empresa. Se o vendedor citou, aponte o erro SEM repetir o número nem a fala ("citou o faturamento do Rômulo: não cite").
 - Use só o primeiro nome do lead. Nada de telefone ou e-mail.
 - A transcrição tem ruído (palavras soltas em inglês, nomes trocados pelo reconhecimento de voz): não aponte como erro do vendedor algo que pode ser erro da transcrição.
-- Até 2.800 caracteres.
+- Até 3.400 caracteres. Se precisar cortar, encurte "O que você fez bem" e "Roteiro e slides", nunca o bloco Fechamento.
 - Se a call não aconteceu de verdade (sala vazia, lead não apareceu, só cumprimento), responda exatamente [SEM_CALL].`;
 
 // O roteiro novo (src/lib/roteiros/nova.html) e o deck que o vendedor
