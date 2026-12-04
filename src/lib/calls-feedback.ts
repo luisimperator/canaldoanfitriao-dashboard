@@ -1,3 +1,4 @@
+import { ehCallDoFernando } from "@/lib/painel-calls";
 import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { anotar } from "@/lib/teo";
@@ -131,11 +132,12 @@ export async function notasPosCall(
         .eq("join_url", l.join_url);
     const { data: k } = await supabase
       .from("teo_calls")
-      .select("contact_id, nome, vendedor, resumo, inicio")
+      .select("contact_id, nome, vendedor, resumo, inicio, tipo, status")
       .eq("id", l.teo_call_id)
       .maybeSingle();
     const texto = l.transcricao ?? "";
-    if (!k?.contact_id || texto.length < MIN_CARACTERES) {
+    // Diagnóstico do Fernando: nada na conversa do lead no Unnichat (Gusta, 04/12).
+    if (!k?.contact_id || texto.length < MIN_CARACTERES || ehCallDoFernando(k.vendedor, k.tipo, k.status)) {
       await marcar();
       continue;
     }

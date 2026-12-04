@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { historico, imersaoPendente } from "@/lib/teo";
+import { chaveFone } from "@/lib/diagnostico";
 
 // Quem escreve pro WhatsApp do Canal entra no Téo. A automação "Téo: entrada"
 // do Unnichat chama o webhook com ?etapa=teo-entrada a cada mensagem recebida;
@@ -77,6 +78,19 @@ async function respostaAvisoAtraso(
   return ((data as { acao?: string } | null)?.acao ?? "nada") !== "nada";
 }
 
+async function ehDiagnostico(supabase: SupabaseClient, telefone: string | null): Promise<boolean> {
+  const chave = chaveFone(telefone);
+  if (!chave) return false;
+  const { data: cfg } = await supabase.from("teo_config").select("diagnostico").eq("id", 1).maybeSingle();
+  const d = (cfg as { diagnostico?: { ate?: string } | null } | null)?.diagnostico;
+  if (!d?.ate || new Date(d.ate).getTime() < Date.now()) return false;
+  const [{ data: cv }, { data: fi }] = await Promise.all([
+    supabase.from("diagnostico_convites").select("chave").eq("chave", chave).limit(1),
+    supabase.from("diagnostico_fichas").select("id").eq("whatsapp_chave", chave).eq("teste", false).limit(1),
+  ]);
+  return Boolean(cv?.length || fi?.length);
+}
+
 export async function inscreverEntrada(
   supabase: SupabaseClient,
   body: unknown
@@ -112,8 +126,16 @@ export async function inscreverEntrada(
     .select("estado, motivo_humano, atualizado_em")
     .eq("contact_id", id)
     .maybeSingle();
+  // Diagnóstico com o Fernando (migração 0176): quem recebeu o convite ou
+  // preencheu a ficha é do Téo enquanto o modo estiver ligado, mesmo que um
+  // vendedor tenha falado com ele (Gusta, 04/12: Flávio e Breno fora).
+  const diag = await ehDiagnostico(supabase, contato?.phoneNumber ?? null);
   if (ja) {
-    if (ja.estado === "encerrado" || (ja.estado === "humano" && ja.motivo_humano === "limite")) {
+    if (
+      ja.estado === "encerrado" ||
+      (ja.estado === "humano" && ja.motivo_humano === "limite") ||
+      (diag && ja.estado === "humano")
+    ) {
       await supabase
         .from("teo_conversas")
         .update({ estado: "em_conversa", motivo_humano: null, proxima_checagem: null, ativo: true, atualizado_em: new Date().toISOString() })
@@ -158,6 +180,7 @@ export async function inscreverEntrada(
   // Só vendedor ativo (teo_config.vendedores): quem saiu do time não segura o lead.
   const vendedores = ((cfg as { vendedores?: { atendente_id?: string }[] | null }).vendedores ?? []) as { atendente_id?: string }[];
   const comVendedor =
+    !diag &&
     Boolean(donoData?.id) &&
     vendedores.some((v) => v.atendente_id === donoData?.id) &&
     (await vendedorFalouRecente(supabase, id));

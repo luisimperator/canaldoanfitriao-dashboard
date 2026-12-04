@@ -1,3 +1,4 @@
+import { ehCallDoFernando } from "@/lib/painel-calls";
 import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { historico } from "@/lib/teo";
@@ -197,7 +198,20 @@ export async function feedbacksDoVendedor(
       linhas.map((l) => l.teo_call_id)
     );
   const porCall = new Map(((existentes ?? []) as Feedback[]).map((f) => [f.teo_call_id, f]));
-  const fila = linhas.filter((l) => precisa(porCall.get(l.teo_call_id)));
+  // Diagnóstico do Fernando fica fora do feedback dos vendedores (Gusta, 04/12 14h16).
+  const { data: diag } = await supabase
+    .from("teo_calls")
+    .select("id, vendedor, tipo, status")
+    .in(
+      "id",
+      linhas.map((l) => l.teo_call_id)
+    );
+  const doFernando = new Set(
+    ((diag ?? []) as { id: string; vendedor: string | null; tipo: string | null; status: string | null }[])
+      .filter((k) => ehCallDoFernando(k.vendedor, k.tipo, k.status))
+      .map((k) => k.id)
+  );
+  const fila = linhas.filter((l) => !doFernando.has(l.teo_call_id) && precisa(porCall.get(l.teo_call_id)));
   if (!fila.length) return [];
 
   const tabela = await tabelaDePrecos(supabase);

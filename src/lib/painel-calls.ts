@@ -40,8 +40,19 @@ export interface CallPainel {
 const numero = (v: unknown): number | null => (v === null || v === undefined || v === "" ? null : Number(v));
 const texto = (v: unknown): string | null => (v === null || v === undefined || v === "" ? null : String(v));
 
+/**
+ * Call de Diagnóstico do Fernando (High Ticket): não é call de vendedor. Nunca
+ * entra no Painel Calls, na nota pós-call do Unnichat nem no feedback/entrega
+ * dos vendedores; feedback e transcrição só no grupo High Ticket (Gusta, 04/12 14h16).
+ */
+export function ehCallDoFernando(vendedor: unknown, tipo?: unknown, status?: unknown): boolean {
+  if (tipo === "diagnostico" || status === "diagnostico") return true;
+  const primeiro = String(vendedor ?? "").trim().split(/\s+/)[0].toLowerCase();
+  return primeiro === "fernando";
+}
+
 export function lerCalls(rows: Record<string, unknown>[] | null | undefined): CallPainel[] {
-  return (rows ?? []).map((r) => ({
+  return (rows ?? []).filter((r) => !ehCallDoFernando(r.vendedor, r.tipo, r.status)).map((r) => ({
     id: String(r.id),
     contactId: texto(r.contact_id),
     nome: texto(r.nome),
