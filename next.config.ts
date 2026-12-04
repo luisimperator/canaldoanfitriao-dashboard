@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
   },
   // Deck do A5E: público, servido pelo projeto Vercel deck-a5e (atualiza
   // sozinho quando publicam lá).
+  // Documentos de diagnóstico pra cliente (/d/...): fora de busca, inclusive o PDF.
+  async headers() {
+    return [{ source: "/d/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] }];
+  },
   async rewrites() {
     return [
       { source: "/deck", destination: "https://deck-a5e.vercel.app/" },
