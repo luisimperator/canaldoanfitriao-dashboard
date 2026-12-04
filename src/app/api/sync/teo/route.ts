@@ -18,6 +18,7 @@ import {
   type MsgUnnichat,
   type RevisaoAcompanhamento,
 } from "@/lib/teo";
+import { agendadoDoLead, blocoDiag, desmarcarDiag, diagAtivo, diagDoLead, horariosDiag, marcarDiag, type DiagConfig } from "@/lib/teo-diagnostico";
 
 // Téo, versão 1: roda a cada minuto (cron da Vercel). Para cada conversa
 // inscrita em teo_conversas:
@@ -141,6 +142,8 @@ interface Config {
   teams_organizador: string | null;
   /** id (objeto do Entra) do organizador; a API de reuniões online pede o id */
   teams_organizador_id?: string | null;
+  /** Diagnóstico com o Fernando (migração 0176): liga sem deploy */
+  diagnostico?: DiagConfig | null;
 }
 
 const CAMPOS_PESQUISA: Record<string, string> = {
@@ -2837,6 +2840,13 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
             return "já comprou a Black: sem acompanhamento";
           }
         }
+        // Diagnóstico (convite/ficha): sem acompanhamento de venda; quem cuida
+        // do lembrete é o robô do Foley.
+        const dAc = diagAtivo(cfg);
+        if (dAc && (await diagDoLead(supabase, dAc, c.telefone).catch(() => null))) {
+          await adiar(supabase, c.contact_id, 6 * 3600_000);
+          return "diagnóstico: sem acompanhamento";
+        }
         // O lead parou de responder: é hora de acompanhar?
         const a = await acompanhar(supabase, c, cfg, telefone, ultima, janelaAberta, msgs);
         if (!a.retomar) return a.status;
@@ -2952,6 +2962,11 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
     // Imagens (print de erro, comprovante, foto do imóvel) viram leitura em texto.
     const vistas = await verImagens(supabase, msgs).catch(() => 0);
     if (vistas) await log(supabase, "imagem vista", { contact_id: c.contact_id, nome: c.nome, imagens: vistas });
+    // Diagnóstico com o Fernando: só quem recebeu o convite ou tem ficha.
+    const dCfg = diagAtivo(cfg);
+    const diag = dCfg ? await diagDoLead(supabase, dCfg, c.telefone).catch(() => null) : null;
+    const diagLivres = diag && dCfg ? await horariosDiag(supabase, dCfg, c.contact_id).catch(() => []) : [];
+    const diagMarcado = diag ? await agendadoDoLead(supabase, c.contact_id).catch(() => null) : null;
     const res = await rodarTeo({
       msgs,
       lead,
@@ -2960,7 +2975,7 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
       precos: cfg.precos ?? "",
       extras: [
         cfg.instrucoes_extras ?? "",
-        blackAtiva(cfg)
+        !diag && blackAtiva(cfg)
           ? blocoBlack({
               plantao: plantaoBlack(),
               fds: fimDeSemana(),
@@ -2971,12 +2986,18 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
               vendaDia,
             })
           : "",
-        vendaTeo ? blocoCupons(cfg) : "",
+        !diag && vendaTeo ? blocoCupons(cfg) : "",
       ]
         .filter(Boolean)
         .join("\n\n"),
-      avisoDoLead:
-        [
+      avisoDoLead: diag
+        ? [
+            blocoDiag({ lead: diag, livres: diagLivres, duracao: dCfg?.duracao ?? 45, agendado: diagMarcado }),
+            await notasDaConversa(supabase, c.contact_id, pedido?.id).catch(() => null),
+          ]
+            .filter(Boolean)
+            .join("\n\n")
+        : [
           callMarcada ? avisoCallMarcada(callMarcada) : null,
           callLiberada ? avisoCallLiberada(callLiberada) : null,
           temMax ? AVISO_MAX : null,
@@ -3010,25 +3031,29 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
       abrir,
       retomar,
       acompanhamento,
-      especialista: especialista ? primeiroNomeVendedor(especialista) : null,
-      semCall,
-      horariosLivres: (await horariosLivres(supabase, cfg, especialista, c.contact_id)).map(
-        (l) => `${l.horario} (com ${primeiroNomeVendedor(l.vendedor)})`
-      ),
-      proximoDiaAgenda: (() => {
+      especialista: diag ? "Fernando" : especialista ? primeiroNomeVendedor(especialista) : null,
+      semCall: diag ? null : semCall,
+      horariosLivres: diag
+        ? diagLivres.map((h) => `${h} (com Fernando)`)
+        : (await horariosLivres(supabase, cfg, especialista, c.contact_id)).map(
+            (l) => `${l.horario} (com ${primeiroNomeVendedor(l.vendedor)})`
+          ),
+      proximoDiaAgenda: diag ? null : (() => {
         const d = proximoDiaComAgenda(cfg);
         return d ? `${diaFala(d)}, ${d}` : null;
       })(),
-      marcarCall: (args) => marcarCall(supabase, c, cfg, especialista, args),
-      voltarNoDia: (args) => combinarRetorno(supabase, c, cfg, args),
-      desmarcarCall: (args) => desmarcarCallDoLead(supabase, c, cfg, args),
+      marcarCall: (args) =>
+        diag && dCfg ? marcarDiag(supabase, dCfg, c, diag, args) : marcarCall(supabase, c, cfg, especialista, args),
+      voltarNoDia: diag ? undefined : (args) => combinarRetorno(supabase, c, cfg, args),
+      desmarcarCall: (args) =>
+        diag ? desmarcarDiag(supabase, c.contact_id, args.motivo) : desmarcarCallDoLead(supabase, c, cfg, args),
       // Fernando, 18/11: o Téo não corrige o vendedor na frente do lead; o
       // recado vai numa nota da conversa.
       avisarVendedor: async (recado) => {
         await anotar(supabase, c.contact_id, `🤖 Recado do Téo pro especialista: ${recado}`);
         await log(supabase, "recado pro vendedor", { contact_id: c.contact_id, nome: c.nome, recado });
       },
-      pedirCupom: (args) =>
+      pedirCupom: diag ? undefined : (args) =>
         pedirCupom(
           supabase,
           c,
@@ -3109,7 +3134,9 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
     // segunda 9h, cuidarDaBlack passa pro vendedor.
     const ficaComTeo =
       Boolean(humano) && blackAtiva(cfg) && fimDeSemana() && MOTIVOS_DO_VENDEDOR.includes(humano?.motivo ?? "");
-    const vaiProTime = ficaComTeo ? null : humano;
+    // Diagnóstico: nunca passa pro vendedor (Gusta, 04/12: Flávio e Breno fora);
+    // fica com o Téo e o robô do Foley avisa os sócios pela nota/log.
+    const vaiProTime = ficaComTeo || diag ? null : humano;
     // Acompanhamento com [ENCERRAR]: a pessoa recusou ou pediu pra não ser
     // chamada. Fecha a conversa pra não sair o modelo da próxima etapa.
     const recusou =
@@ -3146,7 +3173,10 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
       })
       .eq("contact_id", c.contact_id);
 
-    if (ficaComTeo && humano) {
+    if (diag && humano) {
+      await anotar(supabase, c.contact_id, `🤖 Téo (diagnóstico): precisa dos sócios — ${humano.motivo}\n${humano.resumo}`);
+      await log(supabase, "diagnóstico: precisa dos sócios", { contact_id: c.contact_id, nome: c.nome, humano });
+    } else if (ficaComTeo && humano) {
       await anotar(
         supabase,
         c.contact_id,
