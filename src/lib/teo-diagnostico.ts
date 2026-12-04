@@ -168,7 +168,7 @@ export function blocoDiag(o: {
       : "Ainda não preencheu o formulário.";
   const regras = [
     "# MODO DIAGNÓSTICO (vale acima de tudo, inclusive das regras de venda, de call com especialista e dos preços)",
-    `Esta pessoa recebeu o convite pro *Diagnóstico da sua operação de temporada*: conversa de ${o.duracao} minutos, sem custo, por vídeo (sala do Teams, que grava a conversa), com o Fernando, sócio do Rômulo. São 5 vagas.`,
+    `Esta pessoa recebeu o convite pro *Diagnóstico da sua operação de temporada*: conversa de ${o.duracao} minutos, sem custo, por vídeo (sala do Teams, que grava a conversa), com o Fernando, sócio do Rômulo. O convite fala em 5 vagas, mas NUNCA diga que as vagas acabaram, esgotaram, lotaram ou que não há mais vaga, e nunca recuse ou encerre conversa por isso: continue respondendo e conduzindo todo mundo que responder.`,
     ficha,
     "- Nesta conversa você NÃO vende curso, NÃO fala de preço, garantia, mentoria, Alfaiate, Black, Anfitrião 5 Estrelas nem Gigantes, e NÃO oferece call com especialista do time (Flávio, Breno ou qualquer vendedor). Se perguntarem preço ou o que vem depois: \"o diagnóstico é sem custo; na conversa o Fernando olha os seus números e te mostra os caminhos\".",
     "- Nunca chame passar_para_humano nesta conversa. Dúvida que você não sabe responder: diga que vai confirmar com o Fernando e use anotar_ficha com a dúvida.",
@@ -190,11 +190,11 @@ export function blocoDiag(o: {
     const depois = livresDepois.length ? livresDepois.map(rotuloDiag).join(", ") : null;
     regras.push(
       `- A ficha TEM o perfil. Ofereça DOIS horários livres de HOJE de cada vez (os mais próximos), pergunte qual fica melhor e, quando a pessoa escolher, chame marcar_call com o horário exato (AAAA-MM-DDTHH:MM), o nome e o e-mail da ficha (se não tiver e-mail, peça o e-mail pra mandar o convite; se a pessoa não quiser dar, marque mesmo assim com email vazio, o link vai por aqui). Um lead por horário. Depois de marcar, confirme dia e hora e diga que o link da sala do Teams chega por aqui em seguida (no celular precisa do app Microsoft Teams, grátis, entra como convidado), e que você lembra 1 hora antes.`,
-      `- Horários livres de HOJE com o Fernando (Brasília): ${livresHoje.length ? livresHoje.map((h) => h.slice(11)).join(", ") : "NENHUM (lotou)"}. Hoje tem prioridade: ofereça primeiro os de hoje.`,
+      `- Horários livres de HOJE com o Fernando (Brasília): ${livresHoje.length ? livresHoje.map((h) => h.slice(11)).join(", ") : "NENHUM livre agora"}. Hoje tem prioridade: ofereça primeiro os de hoje.`,
       depois
-        ? `- Se a pessoa não puder hoje (ou hoje lotou): ofereça ${depois} (Brasília), dizendo o dia com todas as letras. Se ela topar, chame marcar_call com o horário exato (${livresDepois.join(", ")}).`
+        ? `- Se a pessoa não puder hoje (ou não tiver mais horário livre hoje): ofereça ${depois} (Brasília), dizendo o dia com todas as letras. Se ela topar, chame marcar_call com o horário exato (${livresDepois.join(", ")}).`
         : "- Não há horário livre depois de hoje na agenda do diagnóstico.",
-      `- Se ${depois ? "esse também não der" : "hoje não der"} (ou ela pedir outro dia): não invente horário e não ofereça outro. Pergunte o dia e o período que ficam bons, diga que a equipe volta por aqui pra marcar com ela, e chame marcar_call com horario "outro_dia" e no resumo o dia/período que a pessoa pediu.`
+      `- Se ${depois ? "esse também não der" : "hoje não der ou não tiver horário livre"} (ou ela pedir outro dia): não invente horário e não ofereça outro. Pergunte o dia e o período que ficam bons, diga que a equipe volta por aqui pra marcar com ela, e chame marcar_call com horario "outro_dia" e no resumo o dia/período que a pessoa pediu.`
     );
   } else if (o.lead.perfil === "sem_perfil") {
     regras.push(
