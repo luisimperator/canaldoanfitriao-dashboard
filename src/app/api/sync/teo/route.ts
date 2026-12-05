@@ -19,6 +19,7 @@ import {
   type RevisaoAcompanhamento,
 } from "@/lib/teo";
 import { varrerConvitesDiag } from "@/lib/teo-diag-varredura";
+import { varrerAdz } from "@/lib/teo-adz";
 import { agendadoDoLead, blocoDiag, desmarcarDiag, diagAtivo, diagDoLead, horariosDiag, marcarDiag, type DiagConfig } from "@/lib/teo-diagnostico";
 
 // Téo, versão 1: roda a cada minuto (cron da Vercel). Para cada conversa
@@ -4001,6 +4002,11 @@ async function rodar() {
     await log(supabase, "erro", { erro: `varredura diag: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) });
     return [] as string[];
   });
+  // Comprador do Airbnb do Zero que respondeu e ficou sem resposta (05/12).
+  const adz = await varrerAdz(supabase).catch(async (e) => {
+    await log(supabase, "erro", { erro: `varredura adz: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) });
+    return [] as string[];
+  });
   const tags = await marcarTag(supabase, cfg as Config);
   // Notas da equipe (WhatsApp do Téo no painel) antes da fila: "Agir agora"
   // roda já nesta rodada.
@@ -4037,7 +4043,7 @@ async function rodar() {
   }
   await Promise.all(Array.from({ length: PARALELO }, () => pista()));
 
-  return NextResponse.json({ ok: true, calls, black, inscritos, varredura, tags, notas, resultado, ms: Date.now() - inicio });
+  return NextResponse.json({ ok: true, calls, black, inscritos, varredura, adz, tags, notas, resultado, ms: Date.now() - inicio });
 }
 
 // Agendamento pelo Max (Fernando, 04/12: "se for pra mandar, sugere call e
