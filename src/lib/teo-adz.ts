@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { historico } from "@/lib/teo";
+import { historico, imersaoPendente } from "@/lib/teo";
 import { inscreverEntrada, temCallAtiva } from "@/lib/teo-entrada";
 
 // Comprador do Airbnb do Zero é do Téo até a call marcada (Fernando, 05/12
@@ -24,6 +24,9 @@ import { inscreverEntrada, temCallAtiva } from "@/lib/teo-entrada";
 //    sozinha (retomada só com ok dos sócios).
 
 const JANELA_MS = 24 * 3600_000;
+// O que ficou pra trás antes do conserto (Angela, Marília, Rafael…) não entra
+// sozinho: a retomada sai com ok dos sócios (Fernando/Gusta).
+const DESDE = Date.parse("2026-12-05T03:30:00Z");
 const MAX_POR_RODADA = 30;
 const TIPOS_RESPOSTA = ["message", "audio", "image", "document", "video"];
 
@@ -77,10 +80,23 @@ export async function varrerAdz(supabase: SupabaseClient, agora = new Date()): P
     const iCli = msgs.findLastIndex((m) => m.senderBy === "contact" && m.type !== "note" && m.type !== "info");
     if (iCli < 0) continue;
     const ultima = msgs[iCli];
-    if (agora.getTime() - new Date(ultima.date).getTime() > JANELA_MS) continue;
+    const quando = new Date(ultima.date).getTime();
+    if (agora.getTime() - quando > JANELA_MS || quando < DESDE) continue;
     // Já respondemos (Téo ou alguém do time, por texto/áudio/mídia) depois dele.
     if (msgs.slice(iCli + 1).some((m) => m.senderBy === "user" && TIPOS_RESPOSTA.includes(m.type))) continue;
     if (await temCallAtiva(supabase, c.contact_id)) continue;
+    // Comprador da Imersão até a turma: o Téo não entra (Fernando, 25/11).
+    if (await imersaoPendente(supabase, c.telefone)) continue;
+    // Uma vez por mensagem: se a entrada não levou pro Téo (ex.: Diego), não insiste.
+    const { data: ja } = await supabase
+      .from("webhook_log")
+      .select("id")
+      .eq("source", "teo")
+      .like("note", "varredura adz%")
+      .eq("body->>contact_id", c.contact_id)
+      .eq("body->>respondeu_em", ultima.date)
+      .limit(1);
+    if (ja?.length) continue;
     const r = await inscreverEntrada(supabase, {
       contact: {
         id: c.contact_id,
