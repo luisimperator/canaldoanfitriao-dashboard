@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { confirmarMatricula } from "@/lib/tmb-entrega";
 import { notificarVenda } from "@/lib/push";
 import { ehProdutoImersao, processarCompraImersao, reembolsarImersao } from "@/lib/imersao";
+import { enviarCompraMaxMeta } from "@/lib/meta-capi";
 
 // Webhook da Eduzz.
 // Cadastre https://SEU_DOMINIO/api/webhooks/eduzz?key=EDUZZ_WEBHOOK_KEY no painel.
@@ -299,6 +300,20 @@ export async function POST(req: NextRequest) {
   );
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  // Compra do Max IA vai pro pixel do Meta pela Conversions API (src/lib/meta-capi;
+  // liga/desliga por META_CAPI_MODO). Renovação anual não é conversão de anúncio.
+  if (!renovacao) {
+    after(async () => {
+      try {
+        await enviarCompraMaxMeta(supabase, data, invoiceId);
+      } catch (e) {
+        await supabase
+          .from("webhook_log")
+          .insert({ source: "meta_capi", note: `erro eduzz-${invoiceId}`, etapa: "erro", pendente: true, erro: e instanceof Error ? e.message : String(e) });
+      }
+    });
   }
 
   // Aviso de venda nova no celular (uma vez por fatura), depois de responder
