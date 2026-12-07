@@ -44,6 +44,8 @@ function ehLpPublica(p: string): boolean {
     p === "/imersao/minha-sala" ||
     // Formulário público de diagnóstico (ficha cai em public.diagnostico_fichas, só gestor lê).
     p === "/diagnostico" || p === "/diagnostico/salvar" ||
+    // Aplicação pública da Mentoria Alfaiate (cai em public.aplicacoes, só gestor lê).
+    p === "/aplicacao" || p === "/aplicacao/salvar" ||
     // Documentos de diagnóstico pra cliente (/d/<cliente>-<aleatório>): públicos, noindex.
     p.startsWith("/d/") ||
     p.startsWith("/marca/") ||

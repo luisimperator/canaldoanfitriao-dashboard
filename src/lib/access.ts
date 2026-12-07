@@ -60,8 +60,17 @@ export const DIAG_TAB: TabDef = {
   section: "Comercial",
 };
 
+// Aplicações da Mentoria Alfaiate (formulário público /aplicacao, Fernando
+// 07/12): só gestor, igual às fichas de diagnóstico. O banco também trava (RLS).
+export const APLIC_TAB: TabDef = {
+  href: "/aplicacoes-mentoria",
+  label: "Aplicações da mentoria",
+  icon: "✍",
+  section: "Comercial",
+};
+
 /** Abas só de gestor (admin). */
-export const ADMIN_ONLY_TABS: TabDef[] = [DIAG_TAB, ADMIN_TAB];
+export const ADMIN_ONLY_TABS: TabDef[] = [DIAG_TAB, APLIC_TAB, ADMIN_TAB];
 
 export const ALL_TAB_HREFS = TABS.map((t) => t.href);
 
