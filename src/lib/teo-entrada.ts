@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { historico, imersaoPendente } from "@/lib/teo";
+import { historico, imersaoPendente, unnichat } from "@/lib/teo";
 import { chaveFone } from "@/lib/diagnostico";
 
 // Quem escreve pro WhatsApp do Canal entra no Téo. A automação "Téo: entrada"
@@ -128,6 +128,31 @@ async function ehDiagnostico(supabase: SupabaseClient, telefone: string | null):
   return Boolean(cv?.length || fi?.length);
 }
 
+// Lead do Instagram LISTA (Gusta, 07/12): o botão "Chamar no WhatsApp" da
+// automação "DIGITE > LISTA" do @romulovillela abre este WhatsApp com a frase
+// "Comentei LISTA no Instagram do Rômulo...". Quem chega com ela ganha a tag
+// ig-lista no Unnichat (origem, pra medir) e uma linha no webhook_log. O
+// roteiro da conversa está em teo_config.instrucoes_extras.
+const TAG_IG_LISTA_ID = "01a25181-c71d-7778-8d03-dfa10e212f07";
+const FRASE_IG_LISTA = /comentei\s+lista/i;
+async function marcarOrigemIgLista(
+  supabase: SupabaseClient,
+  contato: { id?: string; name?: string; lastMessage?: string } | undefined
+): Promise<void> {
+  if (!contato?.id || !FRASE_IG_LISTA.test(contato.lastMessage ?? "")) return;
+  try {
+    const r = await unnichat(supabase, "POST", `/contact/${contato.id}/tags`, { tag_id: TAG_IG_LISTA_ID });
+    const ok = r.status >= 200 && r.status < 300 && (r.body as { success?: boolean } | null)?.success !== false;
+    await supabase.from("webhook_log").insert({
+      source: "teo",
+      note: ok ? "origem ig-lista (Instagram LISTA)" : "origem ig-lista: tag falhou",
+      body: { contact_id: contato.id, nome: contato.name ?? null, origem: "ig-lista", status: r.status },
+    });
+  } catch {
+    // a marcação de origem nunca segura a entrada no Téo
+  }
+}
+
 export async function inscreverEntrada(
   supabase: SupabaseClient,
   body: unknown
@@ -138,6 +163,7 @@ export async function inscreverEntrada(
   const id = contato?.id;
   if (!id) return { ok: true };
   if (await respostaAvisoAtraso(supabase, contato)) return { ok: true };
+  await marcarOrigemIgLista(supabase, contato);
   const { data: cfg } = await supabase.from("teo_config").select("ligado, vendedores").eq("id", 1).maybeSingle();
   if (!cfg?.ligado) return { ok: true };
 
