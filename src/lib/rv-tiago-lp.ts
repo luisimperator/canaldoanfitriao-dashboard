@@ -4,7 +4,7 @@
 // 13h às ~15h gravação no escritório da Host em Alphaville; 15h segue pro studio da Consolação 297
 // e faz o tour até ~17h (no máximo 17h30). Tempos de carro pela regra única (rvTempoCarro).
 
-import { RV_DESLOC_HD_ROMULO, rvHoraMais, rvSomaMin, type Desloc, type OrdemDoDia } from "@/lib/rv-ordem-lp";
+import { rvDeslocMin, rvHoraMais, rvSomaMin, type Desloc, type OrdemDoDia } from "@/lib/rv-ordem-lp";
 
 const IMG = "/lp/rv-tiago";
 const AIRBNB_STUDIO = "https://www.airbnb.com.br/rooms/1828468212489935589";
@@ -13,14 +13,17 @@ const ESCRITORIO = { endereco: "Av. Andrômeda, 885, Alphaville Empresarial, Bar
 const STUDIO = { endereco: "Rua da Consolação, 297, Consolação, São Paulo - SP" };
 
 // Trechos de carro (minutos OSRM). O texto dos cards não cita tempo: o número só sai do cardzinho.
-const T_ALPHAVILLE: Desloc = { carro: { osrm: 31.0, via: "urbano" }, trajeto: "Casa do Rômulo → Alphaville", mapa: { src: `${IMG}/rota-alphaville.webp`, alt: "Rota de São Paulo até Alphaville", de: "São Paulo - SP", ate: ESCRITORIO.endereco } };
+const T_HD_ALPHAVILLE: Desloc = { carro: { osrm: 25.9, via: "urbano" }, trajeto: "Heavy Drops → Alphaville", mapa: { src: `${IMG}/rota-hd-alphaville.webp`, alt: "Rota da Heavy Drops até Alphaville", de: "Heavy Drops, Av. das Nações Unidas, 14401, São Paulo - SP", ate: ESCRITORIO.endereco } };
+// Só o tempo (o endereço do Rômulo não entra): OSRM 31,0 min da casa dele até o escritório.
+const T_ROMULO_ALPHAVILLE: Desloc = { carro: { osrm: 31.0, via: "urbano" }, trajeto: "Casa do Rômulo → Alphaville" };
 const T_CONSOLACAO: Desloc = { carro: { osrm: 33.1, via: "urbano" }, trajeto: "Alphaville → Consolação", mapa: { src: `${IMG}/rota-consolacao.webp`, alt: "Rota de Alphaville até a Consolação", de: ESCRITORIO.endereco, ate: STUDIO.endereco } };
 
-// Linha do tempo: cada chegada = saída + tempo do trecho.
-const H_SAIDA = "10h45";
-const H_ENCONTRO = rvHoraMais(H_SAIDA, RV_DESLOC_HD_ROMULO, false);
-const H_ESTRADA = rvSomaMin(H_ENCONTRO, 15); // passar o equipamento pro carro do Rômulo
-const H_GRAVA1 = "13h00";
+// Linha do tempo (Gusta, 07/12 08h58): o Rômulo vai direto de casa pro escritório e a equipe sai direto da HD;
+// todo mundo chega em Alphaville às 13h. Cada saída = chegada − tempo do trecho.
+const H_CHEGADA = "13h00";
+const H_SAIDA_HD = rvSomaMin(H_CHEGADA, -rvDeslocMin(T_HD_ALPHAVILLE)!);
+const H_SAIDA_ROMULO = rvSomaMin(H_CHEGADA, -rvDeslocMin(T_ROMULO_ALPHAVILLE)!);
+const H_GRAVA1 = "13h30";
 const H_SAIDA_STUDIO = "15h00";
 const H_FIM = "17h30";
 
@@ -36,10 +39,9 @@ export const RV_TIAGO: OrdemDoDia = {
   quando: [["Quando", "Segunda, 07/12"], ["Gravação", "13h00 às ~17h30"], ["Onde", "Alphaville + Consolação"]],
   agendaNota: "Horários de carro estimados pra uma segunda-feira. Se o trânsito mudar alguma coisa, a gente avisa pelo grupo.",
   agenda: [
-    { hora: H_SAIDA, titulo: "Saída da Heavy Drops", texto: "A equipe sai com câmeras, luz e áudio.", icone: "🎒", lugar: { nome: "Heavy Drops", busca: "Heavy Drops, Av. das Nações Unidas, 14401, Torre Tarumã, São Paulo - SP" } },
-    { hora: H_ENCONTRO, titulo: "Encontro com o Rômulo", texto: "O time se junta ao Rômulo e segue no carro dele.", icone: "🤝", desloc: RV_DESLOC_HD_ROMULO },
-    { hora: H_ESTRADA, titulo: "Rumo a Alphaville", texto: "Saída pela Marginal e pela Castello Branco.", icone: "🛣️" },
-    { hora: rvHoraMais(H_ESTRADA, T_ALPHAVILLE), titulo: "Chegada no escritório", texto: "O prédio tem vaga de garagem. Montagem de câmeras e luz, e um café com o Tiago e o sócio.", icone: "🏢", desloc: T_ALPHAVILLE, destino: ESCRITORIO },
+    { hora: H_SAIDA_ROMULO, titulo: "Rômulo sai direto pro escritório", texto: "O Rômulo vai no carro dele, direto de casa pra Alphaville.", icone: "🚘" },
+    { hora: H_SAIDA_HD, titulo: "Saída da Heavy Drops", texto: "A equipe sai direto pra Alphaville com câmeras, luz e áudio.", icone: "🎒", lugar: { nome: "Heavy Drops", busca: "Heavy Drops, Av. das Nações Unidas, 14401, Torre Tarumã, São Paulo - SP" } },
+    { hora: H_CHEGADA, titulo: "Chegada no escritório", texto: "Equipe e Rômulo chegam juntos. O prédio tem vaga de garagem. Montagem de câmeras e luz, e um café com o Tiago e o sócio.", icone: "🏢", desloc: T_HD_ALPHAVILLE, destino: ESCRITORIO },
     { hora: H_GRAVA1, titulo: "Gravação 1 · Escritório da Host", texto: "O Rômulo conduz a conversa com o Tiago e o sócio: a história da Host, a equipe e como cada imóvel é preparado.", icone: "🎬", destaque: true, foto: { src: `${IMG}/escritorio-1.webp`, alt: "Escritório da Host Gestão" }, destino: ESCRITORIO },
     { hora: H_SAIDA_STUDIO, titulo: "Saída pra Consolação", texto: "Equipamento no carro e direto pro studio.", icone: "🚙" },
     { hora: rvHoraMais(H_SAIDA_STUDIO, T_CONSOLACAO), titulo: "Gravação 2 · Tour no studio da Consolação", texto: "O Rômulo conhece o studio com o Tiago e o tour mostra na prática a preparação que vocês contaram na conversa. O prédio não tem vaga: estacionamento por perto.", icone: "🎬", destaque: true, foto: { src: `${IMG}/studio-1.webp`, alt: "Sala do studio da Consolação" }, desloc: T_CONSOLACAO, destino: STUDIO },
