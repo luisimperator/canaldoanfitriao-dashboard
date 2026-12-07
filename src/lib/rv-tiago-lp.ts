@@ -2,7 +2,7 @@
 // segunda 07/12/2026: link.canaldoanfitriao.com.br/internos/rv-tiago (template em src/lib/rv-ordem-lp.ts).
 // Plano fechado pelo Fernando com o Tiago no grupo #RV025 (06/12 23h40, "Bora!!" do Tiago):
 // 13h às ~15h gravação no escritório da Host em Alphaville; 15h segue pro studio da Consolação 297
-// e faz o tour até ~17h (no máximo 17h30). Tempos de carro pela regra única (rvTempoCarro).
+// e faz o tour até 17h (fim às 17h, pedido de 07/12). Tempos de carro pela regra única (rvTempoCarro).
 
 import { rvDeslocMin, rvHoraMais, rvSomaMin, type Desloc, type OrdemDoDia } from "@/lib/rv-ordem-lp";
 
@@ -25,7 +25,7 @@ const H_SAIDA_HD = rvSomaMin(H_CHEGADA, -rvDeslocMin(T_HD_ALPHAVILLE)!);
 const H_SAIDA_ROMULO = rvSomaMin(H_CHEGADA, -rvDeslocMin(T_ROMULO_ALPHAVILLE)!);
 const H_GRAVA1 = "13h30";
 const H_SAIDA_STUDIO = "15h00";
-const H_FIM = "17h30";
+const H_FIM = "17h00";
 
 export const RV_TIAGO: OrdemDoDia = {
   expira: Date.parse("2026-12-14T00:00:00-03:00"),
@@ -36,7 +36,7 @@ export const RV_TIAGO: OrdemDoDia = {
   kicker: "Segunda, 07/12 · Host Gestão",
   nome: "Tiago Bueno Diniz",
   lead: "Tiago, que alegria gravar com você e com o seu sócio! A conversa começa no escritório da Host, em Alphaville, e depois a gente segue pro studio da Consolação pra ver na prática tudo o que vocês contaram.",
-  quando: [["Quando", "Segunda, 07/12"], ["Gravação", "13h00 às ~17h30"], ["Onde", "Alphaville + Consolação"]],
+  quando: [["Quando", "Segunda, 07/12"], ["Gravação", "13h00 às 17h00"], ["Onde", "Alphaville + Consolação"]],
   agendaNota: "Horários de carro estimados pra uma segunda-feira. Se o trânsito mudar alguma coisa, a gente avisa pelo grupo.",
   agenda: [
     { hora: H_SAIDA_ROMULO, titulo: "Rômulo sai direto pro escritório", texto: "O Rômulo vai no carro dele, direto de casa pra Alphaville.", icone: "🚘" },
