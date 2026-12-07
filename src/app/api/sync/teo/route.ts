@@ -2028,6 +2028,11 @@ async function garantirTeo(supabase: SupabaseClient, c: Conversa, atendenteId: s
 // (sem_interesse): os modelos das etapas seguintes não saem mais. [SEM_RESPOSTA]
 // só pula a etapa (ex.: até aqui só veio resposta automática do WhatsApp).
 const FOLLOWUP_HORAS_PADRAO = [3, 24, 72, 168, 504];
+// Retorno combinado (voltar_no_dia) com a janela fechada: modelo aprovado
+// foloow_lembrete_de_retorno, {{1}} = primeiro nome (Foley, 07/12).
+const TEMPLATE_RETORNO = "28458644963811764";
+// Volta combinada que passou disso sem sair não é mandada sozinha.
+const RETORNO_VENCIDO_MS = 12 * 3600_000;
 const ENCERRAR_DEPOIS_MS = 48 * 3600_000;
 // Entre um acompanhamento e o próximo, no mínimo isto (pra quem já estava
 // parado há muito tempo não receber várias etapas em sequência).
@@ -2137,6 +2142,20 @@ async function acompanhar(
       await adiar(supabase, c.contact_id, Math.min(alvo - agora, Math.max(intervaloDeChecagem(ocioso), 10 * 60_000)));
       return { status: `volta combinada ${quando(c.call_retorno_em)}` };
     }
+    // Volta que passou de 12 h do combinado (ficou presa, como antes do
+    // conserto de 07/12): não sai sozinha dias depois com "hoje combinamos".
+    // Fica registrada pro Foley propor o que mandar.
+    if (agora - alvo > RETORNO_VENCIDO_MS) {
+      await supabase.from("teo_conversas").update({ call_retorno_em: null }).eq("contact_id", c.contact_id);
+      await log(supabase, "volta combinada vencida (não enviada)", {
+        contact_id: c.contact_id,
+        nome: c.nome,
+        combinado_pra: c.call_retorno_em,
+      });
+      c.call_retorno_em = null;
+      await adiar(supabase, c.contact_id, intervaloDeChecagem(ocioso));
+      return { status: "volta combinada vencida (não enviada)" };
+    }
     if (!podeChamar()) {
       await adiar(supabase, c.contact_id, proximas8hSP().getTime() - agora);
       return { status: "volta combinada (às 8h)" };
@@ -2160,9 +2179,11 @@ async function acompanhar(
           `Se a pessoa disse claramente que não tem interesse, responda só [ENCERRAR].]`,
       };
     }
-    // Janela de 24h fechada: o primeiro modelo de acompanhamento abre a
-    // conversa; quando ela responder, o Téo oferece os horários do dia.
-    const tpl = (cfg.followup_templates ?? [])[0];
+    // Janela de 24h fechada: o modelo do retorno combinado
+    // (foloow_lembrete_de_retorno, "dar sequência ao nosso combinado") abre a
+    // conversa; quando ela responder, o Téo oferece os horários do dia. Sem ele,
+    // o primeiro modelo de acompanhamento.
+    const tpl = TEMPLATE_RETORNO || (cfg.followup_templates ?? [])[0];
     if (!tpl) {
       await log(supabase, "volta combinada sem template", { contact_id: c.contact_id, nome: c.nome });
       return { status: "volta combinada sem template" };
@@ -2821,7 +2842,18 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
         await adiar(supabase, c.contact_id, proximas8hSP().getTime() - Date.now());
         return "cupom fica pras 8h";
       } else if (!pendente) {
-        if (ultima?.senderBy === "contact") {
+        // Volta combinada ainda de pé: o lead respondeu a promessa ("ok",
+        // "obrigada") e o Téo, com razão, não respondeu. A última mensagem fica
+        // sendo do lead e a conversa parava aqui como "já tratada" pra sempre:
+        // a volta nunca saía (William, Fernanda, Ana Carolina e mais 13 entre
+        // 23/11 e 07/12). Com volta combinada de antes do dia, segue pro
+        // acompanhar(), que manda no dia (Foley, 07/12).
+        const voltaDePe =
+          Boolean(c.call_retorno_em) &&
+          Boolean(ultima) &&
+          new Date(ultima!.date).getTime() <
+            new Date(`${diaSP(new Date(c.call_retorno_em!).getTime())}T00:00:00-03:00`).getTime();
+        if (ultima?.senderBy === "contact" && !voltaDePe) {
           await adiar(supabase, c.contact_id, intervaloDeChecagem(ocioso));
           return "já tratada";
         }
