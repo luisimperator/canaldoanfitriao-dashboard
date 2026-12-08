@@ -101,7 +101,8 @@ export async function POST(req: NextRequest) {
         enabled: true,
         emailEnabledForCustomer: true,
         smsEnabledForCustomer: temCel,
-        phoneCallEnabledForCustomer: temCel,
+        // ligação o Asaas só aceita em PAYMENT_OVERDUE
+        phoneCallEnabledForCustomer: temCel && n.event === "PAYMENT_OVERDUE",
         whatsappEnabledForCustomer: temCel,
       });
       out.push({ evento: n.event, dias: n.scheduleOffset, ok: u.ok, email: u.data.emailEnabledForCustomer, sms: u.data.smsEnabledForCustomer, whatsapp: u.data.whatsappEnabledForCustomer, ligacao: u.data.phoneCallEnabledForCustomer, erro: u.ok ? undefined : u.data });
@@ -151,7 +152,7 @@ export async function POST(req: NextRequest) {
       enabled: true,
       emailEnabledForCustomer: true,
       smsEnabledForCustomer: true,
-      phoneCallEnabledForCustomer: true,
+      phoneCallEnabledForCustomer: n.event === "PAYMENT_OVERDUE",
       whatsappEnabledForCustomer: true,
     });
     notifResultado.push({ evento: n.event, ok: u.ok, erro: u.ok ? undefined : u.data });
