@@ -18,6 +18,7 @@ export function buildSystemPrompt(mode: ModeId): string {
     roteiro,
     bibliotecaDeProvas(),
     `## Ids válidos de etapa (use exatamente estes)\n${ids}`,
+    `LIBERAÇÃO neste modo: ${def.liberaProdutoApos} (antes dela, nada de produto na próxima pergunta).`,
     def.status === "placeholder"
       ? "Observação: este modo está com roteiro PROVISÓRIO; siga a escada de dor padrão."
       : "",

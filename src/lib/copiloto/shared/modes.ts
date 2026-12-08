@@ -48,6 +48,56 @@ const ESCADA_PADRAO: Step[] = [
   { id: "FECHA", nome: "Fechamento com data marcada", curto: "Fecha" },
 ];
 
+/**
+ * Etapas do roteiro OFICIAL do time comercial do Canal (painel do CdA): as 8 etapas do CLOSER,
+ * iguais no A5E (/roteiro-sales-call-nova) e no Gigantes (/roteiro-sales-call-gigantes).
+ * Fonte única: o texto de cada modo está em prompts/a5e.md e prompts/gigantes.md, copiado do painel
+ * (snapshot em prompts/fonte/). Correção do Fernando 08/12/2026 01h59: "Já temos um roteiro pro
+ * A5E e outro pro Gigantes". Produto só depois da TRANSICAO (o "combinado"): a etapa 5 é a primeira
+ * em que a comunidade / o Gigantes aparece.
+ */
+const ETAPAS_CLOSER: Step[] = [
+  {
+    id: "CLARIFICAR",
+    nome: "1 Clarificar: por que está aqui (ficha do Téo + o que mais pesa)",
+    curto: "1 Clarificar",
+    dor: true,
+  },
+  {
+    id: "ROTULAR",
+    nome: '2 Rotular: hoje / meta / o que está no caminho, "é isso?"',
+    curto: "2 Rotular",
+    dor: true,
+  },
+  {
+    id: "CICLO",
+    nome: "3 Ciclo da dor: o que tentou, quem decide, números, perna bamba",
+    curto: "3 Ciclo da dor",
+    dor: true,
+  },
+  {
+    id: "TRANSICAO",
+    nome: '4 Transição: "posso te mostrar?" + combinado dos dois sentimentos',
+    curto: "4 Transição",
+  },
+  { id: "VIAGEM", nome: "5 Vender a viagem: resultado, não módulo", curto: "5 Viagem" },
+  {
+    id: "FECHAMENTO",
+    nome: '6 Fechamento: resumo, dor, "faz sentido?", preço + garantia',
+    curto: "6 Fechamento",
+  },
+  {
+    id: "OBJECOES",
+    nome: "7 Objeções: acolher, descobrir, isolar, prova, pedir de novo",
+    curto: "7 Objeções",
+  },
+  {
+    id: "DEPOIS",
+    nome: "8 Depois do sim: reforçar a decisão, comprovante",
+    curto: "8 Depois do sim",
+  },
+];
+
 const TERMOS_COMUNS = [
   "mentoria",
   "acompanhamento",
@@ -79,18 +129,39 @@ export const MODES: Record<ModeId, ModeDef> = {
   a5e: {
     id: "a5e",
     nome: "Anfitrião 5 Estrelas (A5E)",
-    status: "placeholder",
-    steps: ESCADA_PADRAO,
-    liberaProdutoApos: "D6",
-    termosProduto: [...TERMOS_COMUNS, "a5e", "5 estrelas", "cinco estrelas", "imersão"],
+    status: "pronto",
+    steps: ETAPAS_CLOSER,
+    liberaProdutoApos: "TRANSICAO",
+    termosProduto: [
+      ...TERMOS_COMUNS,
+      "a5e",
+      "5 estrelas",
+      "cinco estrelas",
+      "comunidade",
+      "aulas gravadas",
+      "trailer",
+      "três pernas",
+      "3 pernas",
+      "owner pro",
+      "booking",
+    ],
   },
   gigantes: {
     id: "gigantes",
     nome: "Gigantes da Temporada",
-    status: "placeholder",
-    steps: ESCADA_PADRAO,
-    liberaProdutoApos: "D6",
-    termosProduto: [...TERMOS_COMUNS, "gigantes", "temporada"],
+    status: "pronto",
+    steps: ETAPAS_CLOSER,
+    liberaProdutoApos: "TRANSICAO",
+    termosProduto: [
+      ...TERMOS_COMUNS,
+      "gigantes",
+      "módulo",
+      "modulo",
+      "masterclass",
+      "modelo de contrato",
+      "laudo",
+      "concierge",
+    ],
   },
 };
 
