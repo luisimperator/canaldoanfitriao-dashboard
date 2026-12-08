@@ -132,6 +132,11 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith("/api/openclaw/")) {
     return NextResponse.next();
   }
+  // Copiloto de vendas (extensão do Chrome, repo copiloto-vendas): sem sessão,
+  // exige o header x-copiloto-token (COPILOTO_TOKEN) e responde 401 sem ele.
+  if (pathname === "/api/copiloto") {
+    return NextResponse.next();
+  }
   // Agenda das calls (.ics) assinada no Google Agenda: o Google busca sem
   // sessão; a rota exige a chave dela (?k=) e responde 404 sem ela.
   if (pathname.startsWith("/api/agenda/")) {
