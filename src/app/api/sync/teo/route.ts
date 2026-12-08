@@ -1130,13 +1130,13 @@ function proximoDiaComAgenda(cfg: Config): string | null {
   return diasComAgenda(cfg).find((d) => d > limite) ?? null;
 }
 
-// Horários da config de hoje e amanhã (daqui a 30 min+) em que algum vendedor
-// está livre. Os três
+// Horários de hoje e amanhã (daqui a 30 min+) em que algum vendedor está
+// livre, um a cada 40 min dentro do expediente da config. Os vendedores
 // atendem em paralelo (cada um no seu computador): o mesmo horário aceita uma
 // call por vendedor. Em cada horário vai o vendedor livre que ordemDoDia()
 // escolhe. Se alguém do time já conversou com o lead, só os horários dessa
-// pessoa. Num dia sem nenhum horário com 1h de folga, entram os encaixes:
-// 40 min antes ou depois de uma call que o vendedor já tem.
+// pessoa. Também entram os horários 40 min antes ou depois de uma call que o
+// vendedor já tem, pra encostar nas calls marcadas fora da sequência.
 async function horariosLivres(
   supabase: SupabaseClient,
   cfg: Config,
@@ -1148,11 +1148,7 @@ async function horariosLivres(
   const time = (cfg.vendedores ?? []).map((v) => v.nome);
   const vendedores = especialista && time.includes(especialista) ? [especialista] : time;
   const limite = diaSP(Date.now() + HORIZONTE_DIAS * 86400_000);
-  const todos = (cfg.horarios ?? []).filter(
-    (h) =>
-      typeof h === "string" && new Date(h).getTime() > Date.now() + ANTECEDENCIA_MS && local(h).slice(0, 10) <= limite
-  );
-  if (todos.length === 0 || vendedores.length === 0) return [];
+  if (vendedores.length === 0) return [];
   const [{ data: marcadas }, taxa] = await Promise.all([
     supabase
       .from("teo_calls")
@@ -1161,18 +1157,15 @@ async function horariosLivres(
       .gte("inicio", new Date(Date.now() - 12 * 3600_000).toISOString()),
     taxasDeFechamentoEmCall(supabase, time),
   ]);
-  // Entre o início de uma call e o da próxima do mesmo vendedor, 1h (a call
-  // tem 30 min no convite; a meia hora que sobra é folga). Dia lotado (nenhum
-  // horário com essa folga no dia): encaixa colado, com 40 min de um início pro
-  // outro (Fernando, 19/11: "Quando lota o dia, pode encaixar call entre as
-  // outras calls"; 25/11: a call continua com 30 min, mas "o intervalo mínimo
-  // entre o início de uma call e o início da outra" é 40 min, "coladinho os 40
-  // minutos certinho só quando não tiver mais como espaçar"; até 24/11 o
-  // encaixe era de 30 min e as calls saíam emendadas).
-  const INTERVALO_MS = 60 * 60_000;
-  const ENCAIXE_MS = 40 * 60_000;
-  // Cada horário da grade cobre meia hora de expediente: o encaixe só cai
-  // dentro desses blocos (nunca no almoço nem depois do último horário).
+  // Entre o início de uma call e o da próxima do mesmo vendedor, 40 min (a
+  // call tem 30 min no convite; sobram 10 de folga), sempre, com o dia vazio
+  // ou cheio (Fernando, 03/12 e 08/12: "marcar um a cada 40 minutos"). Até
+  // 08/12 era 1h com espaço no dia e 40 min só no dia lotado (25/11); até
+  // 24/11 o encaixe era de 30 min e as calls saíam emendadas.
+  const INTERVALO_MS = 40 * 60_000;
+  // Cada horário da grade cobre meia hora de expediente: a call só começa
+  // dentro desses blocos (nunca no almoço nem depois do último horário; com a
+  // grade das 13h às 16h, a última começa às 16h20).
   const BLOCO_MS = 30 * 60_000;
   if (contato && marcadas) {
     for (let i = marcadas.length - 1; i >= 0; i--) if (marcadas[i].contact_id === contato) marcadas.splice(i, 1);
@@ -1207,26 +1200,33 @@ async function horariosLivres(
     }
     return res;
   };
-  const comFolga = livresCom(INTERVALO_MS, todos);
-  const diasComHorario = new Set(comFolga.map((s) => dia(s.h)));
-  // Encaixes: 40 min antes ou depois de cada call já marcada, dentro dos
-  // blocos da grade, com a mesma antecedência e o mesmo horizonte.
-  const grade = (cfg.horarios ?? []).filter((h) => typeof h === "string").map((h) => new Date(h).getTime());
+  const grade = (cfg.horarios ?? [])
+    .filter((h) => typeof h === "string")
+    .map((h) => new Date(h).getTime())
+    .sort((a, b) => a - b);
   const noExpediente = (ts: number) => grade.some((g) => ts >= g && ts < g + BLOCO_MS);
-  const colados = new Set<string>();
+  const cabe = (ts: number) => ts > Date.now() + ANTECEDENCIA_MS && diaSP(ts) <= limite && noExpediente(ts);
+  const candidatos = new Set<string>();
+  // Sequência de 40 em 40 min a partir do começo de cada turno da grade
+  // (10h, 10h40, 11h20; 13h, 13h40, 14h20, 15h, 15h40, 16h20).
+  for (let i = 0; i < grade.length; i++) {
+    if (i > 0 && grade[i] - grade[i - 1] <= BLOCO_MS) continue;
+    for (let ts = grade[i]; noExpediente(ts); ts += INTERVALO_MS) {
+      if (cabe(ts)) candidatos.add(new Date(ts).toISOString());
+    }
+  }
+  // 40 min antes ou depois de cada call já marcada (call marcada fora da
+  // sequência, como as de hora cheia de antes de 08/12, as do link do Max ou
+  // as que o time põe na mão).
   for (const m of marcadas ?? []) {
     if (!m.vendedor) continue;
     const t = new Date(m.inicio).getTime();
-    for (const ts of [t - ENCAIXE_MS, t + ENCAIXE_MS]) {
-      if (ts <= Date.now() + ANTECEDENCIA_MS || diaSP(ts) > limite || !noExpediente(ts)) continue;
-      colados.add(new Date(ts).toISOString());
-    }
+    for (const ts of [t - INTERVALO_MS, t + INTERVALO_MS]) if (cabe(ts)) candidatos.add(new Date(ts).toISOString());
   }
-  const encaixes = livresCom(ENCAIXE_MS, [...todos, ...colados]).filter((s) => !diasComHorario.has(dia(s.h)));
-  // Um encaixe pode cair num horário da grade (40 min antes de uma call que já
-  // era encaixe): vale uma vez só.
+  if (candidatos.size === 0) return [];
+  // O mesmo horário pode vir da sequência e de uma call: vale uma vez só.
   const vistos = new Set<string>();
-  return [...comFolga, ...encaixes]
+  return livresCom(INTERVALO_MS, [...candidatos])
     .sort((a, b) => new Date(a.h).getTime() - new Date(b.h).getTime())
     .filter((s) => (vistos.has(s.horario) ? false : (vistos.add(s.horario), true)))
     .map(({ horario, vendedor }) => ({ horario, vendedor }));
