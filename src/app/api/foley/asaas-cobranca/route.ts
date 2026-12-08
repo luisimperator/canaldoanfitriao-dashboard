@@ -80,6 +80,35 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: r.ok, status: r.status, pagamento: r.data });
   }
 
+  if (acao === "notificacoes") {
+    // { acao: "notificacoes", customerId, celular? } -> atualiza o celular (se vier) e liga todos os avisos;
+    // sem celular válido, liga só o e-mail.
+    const customerId = String(b.customerId ?? "");
+    if (!customerId.startsWith("cus_")) return NextResponse.json({ ok: false, erro: "customerId inválido" }, { status: 400 });
+    const cel = soDigitos(b.celular).replace(/^55(?=\d{10,11}$)/, "");
+    let clienteAtualizado: Json | undefined;
+    if (cel) {
+      const u = await asaas("PUT", `/customers/${customerId}`, { mobilePhone: cel, notificationDisabled: false });
+      if (!u.ok) return NextResponse.json({ ok: false, etapa: "celular", erro: u.data }, { status: 502 });
+      clienteAtualizado = { mobilePhone: u.data.mobilePhone };
+    }
+    const c = await asaas("GET", `/customers/${customerId}`);
+    const temCel = Boolean(c.data.mobilePhone);
+    const notifs = await asaas("GET", `/customers/${customerId}/notifications`);
+    const out: Json[] = [];
+    for (const n of ((notifs.data.data as Json[] | undefined) ?? [])) {
+      const u = await asaas("PUT", `/notifications/${n.id}`, {
+        enabled: true,
+        emailEnabledForCustomer: true,
+        smsEnabledForCustomer: temCel,
+        phoneCallEnabledForCustomer: temCel,
+        whatsappEnabledForCustomer: temCel,
+      });
+      out.push({ evento: n.event, dias: n.scheduleOffset, ok: u.ok, email: u.data.emailEnabledForCustomer, sms: u.data.smsEnabledForCustomer, whatsapp: u.data.whatsappEnabledForCustomer, ligacao: u.data.phoneCallEnabledForCustomer, erro: u.ok ? undefined : u.data });
+    }
+    return NextResponse.json({ ok: out.length > 0 && out.every((x) => x.ok), customerId, celular: c.data.mobilePhone ?? null, clienteAtualizado, notificacoes: out });
+  }
+
   if (acao !== "criar") return NextResponse.json({ ok: false, erro: "acao inválida" }, { status: 400 });
 
   const cli = (b.cliente ?? {}) as Json;
