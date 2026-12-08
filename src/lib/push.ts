@@ -185,9 +185,9 @@ export async function pushParaEndpoint(endpoint: string, payload: PushPayload): 
 }
 
 export interface VendaNova {
-  /** 'eduzz:<fatura>' ou 'tmb:<pedido>': a mesma venda nunca avisa duas vezes. */
+  /** 'eduzz:<fatura>', 'tmb:<pedido>' ou 'asaas:<cobrança>': a mesma venda nunca avisa duas vezes. */
   chave: string;
-  plataforma: "Eduzz" | "TMB";
+  plataforma: "Eduzz" | "TMB" | "Asaas";
   /** Preço do produto (com cupom), sem os juros do parcelamento. */
   valor: number;
   produto: string;
