@@ -111,7 +111,9 @@ export function DateRangePicker({
     { label: "Ontem", f: addDays(now, -1), t: addDays(now, -1) },
     { label: "Esta semana", f: startOfWeek(now), t: endOfWeek(now) },
     { label: "Semana passada", f: startOfWeek(addDays(now, -7)), t: endOfWeek(addDays(now, -7)) },
+    { label: "Últimas 2 semanas", f: startOfWeek(addDays(now, -7)), t: endOfWeek(now) },
     { label: "Últimos 7 dias", f: addDays(now, -6), t: now },
+    { label: "Últimos 14 dias", f: addDays(now, -13), t: now },
     { label: "Últimos 30 dias", f: addDays(now, -29), t: now },
     { label: "Este mês", f: new Date(now.getFullYear(), now.getMonth(), 1), t: now },
     {
