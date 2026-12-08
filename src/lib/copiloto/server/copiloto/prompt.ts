@@ -1,6 +1,6 @@
 import type { CopilotRequest, ModeId } from "../../shared/contract";
 import { MODES } from "../../shared/modes";
-import { PROMPTS, PROMPTS_VERSION } from "../prompts.generated";
+import { PROMPTS, PROMPTS_VERSION, PROVAS } from "../prompts.generated";
 
 export { PROMPTS_VERSION };
 
@@ -16,6 +16,7 @@ export function buildSystemPrompt(mode: ModeId): string {
   return [
     PROMPTS._base,
     roteiro,
+    bibliotecaDeProvas(),
     `## Ids válidos de etapa (use exatamente estes)\n${ids}`,
     def.status === "placeholder"
       ? "Observação: este modo está com roteiro PROVISÓRIO; siga a escada de dor padrão."
@@ -37,4 +38,16 @@ export function buildUserMessage(req: CopilotRequest): string {
     `## Últimas falas (legenda automática)\n${req.transcript.trim() || "(ainda sem fala)"}`,
     "Devolva o card em JSON.",
   ].join("\n\n");
+}
+
+/** Biblioteca de provas em texto compacto (estável, entra no cache do system prompt). */
+export function bibliotecaDeProvas(): string {
+  const linhas = PROVAS.map(
+    (p) =>
+      `- id: ${p.id} | ${p.nome} | produto: ${p.produto} | perfil: ${p.perfil.imoveis}; ${p.perfil.tipo}; ${p.perfil.cidade} | dor: ${p.dor} | casa com: ${p.casa_com} | frase: ${p.frase}`,
+  );
+  return [
+    "## Biblioteca de provas (casos REAIS que foram ao ar; use só estes ids)",
+    ...linhas,
+  ].join("\n");
 }

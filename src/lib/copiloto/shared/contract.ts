@@ -47,6 +47,38 @@ export interface CopilotRequest {
   hostTalkPct: number;
 }
 
+/** Um caso real da biblioteca (prompts/provas.json): só o que foi ao ar, com link e minuto. */
+export interface Prova {
+  id: string;
+  /** Como aparece publicamente (episódio/depoimento). */
+  nome: string;
+  produto: string;
+  perfil: { imoveis: string; tipo: string; cidade: string };
+  /** A dor que esse caso responde. */
+  dor: string;
+  /** Sinais do lead que fazem esse caso ser o mais parecido. */
+  casa_com: string;
+  /** Frase pronta pro vendedor contar em 1 linha. */
+  frase: string;
+  /** Trecho exato da fala no vídeo. */
+  trecho: string;
+  /** Minuto do trecho no vídeo (texto, ex.: "1:05:17"). */
+  minuto: string;
+  /** Link pra abrir (YouTube com &t= ou Dropbox). */
+  link: string;
+  fonte: string;
+}
+
+/** Prova escolhida pro card: id da biblioteca + frase adaptada; nome/link/minuto vêm SEMPRE da biblioteca. */
+export interface ProvaCard {
+  id: string;
+  nome: string;
+  produto: string;
+  frase: string;
+  link: string;
+  minuto: string;
+}
+
 export interface CopilotCard {
   etapa_atual: { id: string; nome: string };
   /** Frase pronta pro vendedor falar AGORA: o próximo degrau da escada de dor. */
@@ -61,6 +93,8 @@ export interface CopilotCard {
   solucao_antes_da_dor: boolean;
   /** Resumo acumulado da call (números, dores, meta, decisor) pra próxima chamada. */
   resumo: string;
+  /** Caso real mais parecido com o lead AGORA (só da biblioteca), ou null se nenhum casa. */
+  prova: ProvaCard | null;
 }
 
 export interface CopilotUsage {

@@ -1,5 +1,6 @@
-import type { CopilotCard, ModeId } from "../../shared/contract";
+import type { CopilotCard, ModeId, Prova, ProvaCard } from "../../shared/contract";
 import { MODES } from "../../shared/modes";
+import { PROVAS } from "../prompts.generated";
 
 const clip = (s: unknown, n: number) => (typeof s === "string" ? s.trim().slice(0, n) : "");
 
@@ -32,5 +33,26 @@ export function normalizeCard(raw: unknown, mode: ModeId): CopilotCard {
       .filter((c) => validIds.has(c.id) && !seen.has(c.id) && (seen.add(c.id), true)),
     solucao_antes_da_dor: r.solucao_antes_da_dor === true,
     resumo: clip(r.resumo, 2500),
+    prova: normalizeProva(r.prova),
+  };
+}
+
+/**
+ * Prova só sai se o id existir na biblioteca. Nome, produto, link e minuto vêm SEMPRE da
+ * biblioteca (o modelo não consegue inventar link). A frase pode ser adaptada pelo modelo;
+ * vazia, usa a da biblioteca.
+ */
+export function normalizeProva(raw: unknown, biblioteca: Prova[] = PROVAS): ProvaCard | null {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const id = clip(r.id, 60);
+  const p = id ? biblioteca.find((x) => x.id === id) : undefined;
+  if (!p) return null;
+  return {
+    id: p.id,
+    nome: p.nome,
+    produto: p.produto,
+    frase: clip(r.frase, 260) || p.frase,
+    link: p.link,
+    minuto: p.minuto,
   };
 }

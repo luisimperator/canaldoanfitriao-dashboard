@@ -11,6 +11,7 @@ export const CARD_JSON_SCHEMA = {
     "cumpridos_agora",
     "solucao_antes_da_dor",
     "resumo",
+    "prova",
   ],
   properties: {
     etapa_atual: {
@@ -39,5 +40,13 @@ export const CARD_JSON_SCHEMA = {
     },
     solucao_antes_da_dor: { type: "boolean" },
     resumo: { type: "string" },
+    // id = um id da biblioteca de provas, ou "" se nenhum caso casa com o lead.
+    // O link e o nome NÃO vêm do modelo: o servidor completa a partir da biblioteca.
+    prova: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "frase"],
+      properties: { id: { type: "string" }, frase: { type: "string" } },
+    },
   },
 } as const;
