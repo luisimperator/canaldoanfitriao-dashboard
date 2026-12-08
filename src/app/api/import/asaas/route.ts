@@ -7,6 +7,7 @@ import {
   getAsaasConfig,
 } from "@/lib/integrations/asaas";
 import { registrarSaldoAsaas } from "@/lib/asaas-saldo";
+import { notificarVenda } from "@/lib/push";
 
 // Sync do Asaas → banco, e casamento com a venda de origem na Eduzz.
 //
@@ -90,18 +91,36 @@ export async function GET(req: NextRequest) {
       if (error) throw new Error(`cobranças: ${error.message}`);
     }
 
+    // Venda direta no Asaas (referência "<PRODUTO>-<vendedor>-..."), antes do
+    // casamento: sem isso ela podia ser pendurada numa compra antiga do mesmo
+    // cliente na Eduzz (migração 0185).
+    const { data: diretas, error: erroDiretas } = await admin.rpc("registrar_vendas_asaas_diretas");
+    if (erroDiretas) throw new Error(`venda direta: ${erroDiretas.message}`);
+
     // Casa o que dá e devolve o que casou (o resto fica em asaas_sem_vendedor).
     const { data: casados, error: erroCasar } = await admin.rpc("casar_asaas_com_vendas", {
       p_dias: 90,
     });
     if (erroCasar) throw new Error(`casamento: ${erroCasar.message}`);
 
+    // Aviso de venda no celular, como na Eduzz e na TMB (Fernando, 08/12:
+    // "Asaas tb tem que reconhecer e mandar notificação (quando paga)"). Sai
+    // uma vez por venda, quando ela entra em sales (1ª parcela paga). As
+    // parcelas seguintes não avisam.
+    const novas = [
+      ...((diretas ?? []) as { cobranca: string }[]),
+      ...((casados ?? []) as { cobranca: string }[]),
+    ].map((v) => v.cobranca);
+    const avisadas = await avisarVendasAsaas(admin, novas).catch(() => 0);
+
     return NextResponse.json({
       ok: true,
       clientes: clientes.length,
       cobrancas: cobrancas.length,
       saldo,
+      diretas: diretas ?? [],
       atribuidas: casados ?? [],
+      avisadas,
     });
   } catch (e) {
     return NextResponse.json(
@@ -109,4 +128,37 @@ export async function GET(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+type Admin = NonNullable<ReturnType<typeof getSupabaseAdmin>>;
+
+// Push "Venda nova" das vendas que o sync acabou de registrar a partir do
+// Asaas. Valor: o total do parcelamento, que é o valor gravado na venda.
+async function avisarVendasAsaas(admin: Admin, cobrancas: string[]): Promise<number> {
+  if (cobrancas.length === 0) return 0;
+  const [{ data: vendas }, { data: cobr }] = await Promise.all([
+    admin
+      .from("sales")
+      .select("asaas_payment_id, amount, product, seller_id, sellers(name)")
+      .in("asaas_payment_id", cobrancas),
+    admin.from("asaas_cobrancas").select("id, billing_type, descricao").in("id", cobrancas),
+  ]);
+  let n = 0;
+  for (const v of vendas ?? []) {
+    const c = (cobr ?? []).find((x) => x.id === v.asaas_payment_id);
+    const parcelas = Number(/Parcela\s+\d+\s+de\s+(\d+)/i.exec(String(c?.descricao ?? ""))?.[1] ?? 1);
+    const vendedor = (v.sellers as { name?: string } | { name?: string }[] | null) ?? null;
+    await notificarVenda({
+      chave: `asaas:${v.asaas_payment_id}`,
+      plataforma: "Asaas",
+      valor: Number(v.amount) || 0,
+      produto: String(v.product ?? "Canal do Anfitrião").replace(/\s*\(\d+x\)\s*$/, ""),
+      vendedor: (Array.isArray(vendedor) ? vendedor[0]?.name : vendedor?.name) ?? null,
+      sellerId: (v.seller_id as string | null) ?? null,
+      parcelas: parcelas > 1 ? parcelas : null,
+      metodo: (c?.billing_type as string | null) ?? null,
+    });
+    n++;
+  }
+  return n;
 }
