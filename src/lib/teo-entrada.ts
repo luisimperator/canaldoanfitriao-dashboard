@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { historico, imersaoPendente } from "@/lib/teo";
+import { historico, imersaoPendente, unnichat } from "@/lib/teo";
 import { chaveFone } from "@/lib/diagnostico";
 
 // Quem escreve pro WhatsApp do Canal entra no Téo. A automação "Téo: entrada"
@@ -78,6 +78,43 @@ async function respostaAvisoAtraso(
   return ((data as { acao?: string } | null)?.acao ?? "nada") !== "nada";
 }
 
+// Comprador do Airbnb do Zero (Fernando, 05/12): do Téo até a call marcada.
+// Ver lib/teo-adz (varredura) pro histórico do caso.
+const TAG_ADZ = /comprou-airbnb-do-zero/i;
+export async function ehCompradorAdz(
+  supabase: SupabaseClient,
+  contato: { id?: string; tags?: unknown } | undefined
+): Promise<boolean> {
+  if (!contato?.id) return false;
+  // O webhook manda as tags como texto ("a, b"); a API, como lista.
+  const tags = Array.isArray(contato.tags)
+    ? contato.tags.map((t) => (typeof t === "string" ? t : (t as { name?: string })?.name ?? "")).join(",")
+    : typeof contato.tags === "string"
+      ? contato.tags
+      : "";
+  if (TAG_ADZ.test(tags)) return true;
+  const { data } = await supabase
+    .from("campanha_alunos")
+    .select("id")
+    .eq("contact_id", contato.id)
+    .ilike("produto", "airbnb do zero")
+    .limit(1);
+  return Boolean(data?.length);
+}
+
+// Call marcada (não cancelada) que ainda não passou: aí o vendedor já entrou
+// do jeito certo e a conversa fica com ele.
+export async function temCallAtiva(supabase: SupabaseClient, contactId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from("teo_calls")
+    .select("id")
+    .eq("contact_id", contactId)
+    .neq("status", "cancelada")
+    .gte("inicio", new Date(Date.now() - 2 * 3600_000).toISOString())
+    .limit(1);
+  return Boolean(data?.length);
+}
+
 async function ehDiagnostico(supabase: SupabaseClient, telefone: string | null): Promise<boolean> {
   const chave = chaveFone(telefone);
   if (!chave) return false;
@@ -91,15 +128,42 @@ async function ehDiagnostico(supabase: SupabaseClient, telefone: string | null):
   return Boolean(cv?.length || fi?.length);
 }
 
+// Lead do Instagram LISTA (Gusta, 07/12): o botão "Chamar no WhatsApp" da
+// automação "DIGITE > LISTA" do @romulovillela abre este WhatsApp com a frase
+// "Comentei LISTA no Instagram do Rômulo...". Quem chega com ela ganha a tag
+// ig-lista no Unnichat (origem, pra medir) e uma linha no webhook_log. O
+// roteiro da conversa está em teo_config.instrucoes_extras.
+const TAG_IG_LISTA_ID = "01a25181-c71d-7778-8d03-dfa10e212f07";
+const FRASE_IG_LISTA = /comentei\s+lista/i;
+async function marcarOrigemIgLista(
+  supabase: SupabaseClient,
+  contato: { id?: string; name?: string; lastMessage?: string } | undefined
+): Promise<void> {
+  if (!contato?.id || !FRASE_IG_LISTA.test(contato.lastMessage ?? "")) return;
+  try {
+    const r = await unnichat(supabase, "POST", `/contact/${contato.id}/tags`, { tag_id: TAG_IG_LISTA_ID });
+    const ok = r.status >= 200 && r.status < 300 && (r.body as { success?: boolean } | null)?.success !== false;
+    await supabase.from("webhook_log").insert({
+      source: "teo",
+      note: ok ? "origem ig-lista (Instagram LISTA)" : "origem ig-lista: tag falhou",
+      body: { contact_id: contato.id, nome: contato.name ?? null, origem: "ig-lista", status: r.status },
+    });
+  } catch {
+    // a marcação de origem nunca segura a entrada no Téo
+  }
+}
+
 export async function inscreverEntrada(
   supabase: SupabaseClient,
   body: unknown
 ): Promise<{ ok: true } | { ok: false; erro: string }> {
-  const contato = (body as { contact?: { id?: string; name?: string; phoneNumber?: string; lastMessage?: string } } | null)
-    ?.contact;
+  const contato = (
+    body as { contact?: { id?: string; name?: string; phoneNumber?: string; lastMessage?: string; tags?: unknown } } | null
+  )?.contact;
   const id = contato?.id;
   if (!id) return { ok: true };
   if (await respostaAvisoAtraso(supabase, contato)) return { ok: true };
+  await marcarOrigemIgLista(supabase, contato);
   const { data: cfg } = await supabase.from("teo_config").select("ligado, vendedores").eq("id", 1).maybeSingle();
   if (!cfg?.ligado) return { ok: true };
 
@@ -130,17 +194,26 @@ export async function inscreverEntrada(
   // preencheu a ficha é do Téo enquanto o modo estiver ligado, mesmo que um
   // vendedor tenha falado com ele (Gusta, 04/12: Flávio e Breno fora).
   const diag = await ehDiagnostico(supabase, contato?.phoneNumber ?? null);
+  // Comprador do Airbnb do Zero: do Téo até a call marcada, mesmo que o
+  // Unnichat tenha distribuído a conversa pra um vendedor (Fernando, 05/12).
+  // Com call marcada, fica com o vendedor.
+  const adz = !diag && (await ehCompradorAdz(supabase, contato));
   if (ja) {
     if (
       ja.estado === "encerrado" ||
       (ja.estado === "humano" && ja.motivo_humano === "limite") ||
-      (diag && ja.estado === "humano")
+      (diag && ja.estado === "humano") ||
+      (adz && ja.estado === "humano" && ja.motivo_humano === "vendedor" && !(await temCallAtiva(supabase, id)))
     ) {
       await supabase
         .from("teo_conversas")
         .update({ estado: "em_conversa", motivo_humano: null, proxima_checagem: null, ativo: true, atualizado_em: new Date().toISOString() })
         .eq("contact_id", id);
-      await supabase.from("webhook_log").insert({ source: "teo", note: "entrada: voltou pro Téo", body: { contact_id: id, nome: contato?.name ?? null } });
+      await supabase.from("webhook_log").insert({
+        source: "teo",
+        note: adz && ja.estado === "humano" ? "entrada: comprador ADZ voltou pro Téo" : "entrada: voltou pro Téo",
+        body: { contact_id: id, nome: contato?.name ?? null },
+      });
     } else if (ja.estado === "humano" && !(await vendedorRecente(supabase, id, ja.atualizado_em as string | null))) {
       await supabase
         .from("teo_conversas")
@@ -181,6 +254,7 @@ export async function inscreverEntrada(
   const vendedores = ((cfg as { vendedores?: { atendente_id?: string }[] | null }).vendedores ?? []) as { atendente_id?: string }[];
   const comVendedor =
     !diag &&
+    !adz &&
     Boolean(donoData?.id) &&
     vendedores.some((v) => v.atendente_id === donoData?.id) &&
     (await vendedorFalouRecente(supabase, id));
@@ -196,7 +270,7 @@ export async function inscreverEntrada(
   if (!error) {
     await supabase.from("webhook_log").insert({
       source: "teo",
-      note: comVendedor ? "entrada: fica com o vendedor (falou nos últimos 15 dias)" : "inscrito (entrada)",
+      note: comVendedor ? "entrada: fica com o vendedor (falou nos últimos 15 dias)" : adz ? "inscrito (entrada, comprador ADZ)" : "inscrito (entrada)",
       body: { contact_id: id, nome: contato?.name ?? null, estava_com: atual || null },
     });
   }

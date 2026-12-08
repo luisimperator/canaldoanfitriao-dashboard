@@ -19,6 +19,7 @@ import {
   type RevisaoAcompanhamento,
 } from "@/lib/teo";
 import { varrerConvitesDiag } from "@/lib/teo-diag-varredura";
+import { varrerAdz } from "@/lib/teo-adz";
 import { agendadoDoLead, blocoDiag, desmarcarDiag, diagAtivo, diagDoLead, horariosDiag, marcarDiag, type DiagConfig } from "@/lib/teo-diagnostico";
 
 // Téo, versão 1: roda a cada minuto (cron da Vercel). Para cada conversa
@@ -145,6 +146,17 @@ interface Config {
   teams_organizador_id?: string | null;
   /** Diagnóstico com o Fernando (migração 0176): liga sem deploy */
   diagnostico?: DiagConfig | null;
+  /** Vácuo do vendedor (migração 0184): o lead escreveu pro vendedor e ficou
+   * sem resposta em 30 min úteis; o Téo responde sem tirar a conversa dele. */
+  vacuo_vendedor?: VacuoConfig | null;
+}
+
+interface VacuoConfig {
+  /** desligado | teste (só os contatos da lista) | ligado */
+  modo?: "desligado" | "teste" | "ligado";
+  contatos?: string[] | null;
+  /** Minutos úteis de espera (padrão 30). */
+  espera_min?: number | null;
 }
 
 const CAMPOS_PESQUISA: Record<string, string> = {
@@ -2027,6 +2039,11 @@ async function garantirTeo(supabase: SupabaseClient, c: Conversa, atendenteId: s
 // (sem_interesse): os modelos das etapas seguintes não saem mais. [SEM_RESPOSTA]
 // só pula a etapa (ex.: até aqui só veio resposta automática do WhatsApp).
 const FOLLOWUP_HORAS_PADRAO = [3, 24, 72, 168, 504];
+// Retorno combinado (voltar_no_dia) com a janela fechada: modelo aprovado
+// foloow_lembrete_de_retorno, {{1}} = primeiro nome (Foley, 07/12).
+const TEMPLATE_RETORNO = "28458644963811764";
+// Volta combinada que passou disso sem sair não é mandada sozinha.
+const RETORNO_VENCIDO_MS = 12 * 3600_000;
 const ENCERRAR_DEPOIS_MS = 48 * 3600_000;
 // Entre um acompanhamento e o próximo, no mínimo isto (pra quem já estava
 // parado há muito tempo não receber várias etapas em sequência).
@@ -2136,6 +2153,20 @@ async function acompanhar(
       await adiar(supabase, c.contact_id, Math.min(alvo - agora, Math.max(intervaloDeChecagem(ocioso), 10 * 60_000)));
       return { status: `volta combinada ${quando(c.call_retorno_em)}` };
     }
+    // Volta que passou de 12 h do combinado (ficou presa, como antes do
+    // conserto de 07/12): não sai sozinha dias depois com "hoje combinamos".
+    // Fica registrada pro Foley propor o que mandar.
+    if (agora - alvo > RETORNO_VENCIDO_MS) {
+      await supabase.from("teo_conversas").update({ call_retorno_em: null }).eq("contact_id", c.contact_id);
+      await log(supabase, "volta combinada vencida (não enviada)", {
+        contact_id: c.contact_id,
+        nome: c.nome,
+        combinado_pra: c.call_retorno_em,
+      });
+      c.call_retorno_em = null;
+      await adiar(supabase, c.contact_id, intervaloDeChecagem(ocioso));
+      return { status: "volta combinada vencida (não enviada)" };
+    }
     if (!podeChamar()) {
       await adiar(supabase, c.contact_id, proximas8hSP().getTime() - agora);
       return { status: "volta combinada (às 8h)" };
@@ -2159,9 +2190,11 @@ async function acompanhar(
           `Se a pessoa disse claramente que não tem interesse, responda só [ENCERRAR].]`,
       };
     }
-    // Janela de 24h fechada: o primeiro modelo de acompanhamento abre a
-    // conversa; quando ela responder, o Téo oferece os horários do dia.
-    const tpl = (cfg.followup_templates ?? [])[0];
+    // Janela de 24h fechada: o modelo do retorno combinado
+    // (foloow_lembrete_de_retorno, "dar sequência ao nosso combinado") abre a
+    // conversa; quando ela responder, o Téo oferece os horários do dia. Sem ele,
+    // o primeiro modelo de acompanhamento.
+    const tpl = TEMPLATE_RETORNO || (cfg.followup_templates ?? [])[0];
     if (!tpl) {
       await log(supabase, "volta combinada sem template", { contact_id: c.contact_id, nome: c.nome });
       return { status: "volta combinada sem template" };
@@ -2360,6 +2393,8 @@ interface PedidoDaNota {
   texto: string;
   autor: string;
   saida?: SaidaNota;
+  /** Vácuo do vendedor: o Téo cobre a resposta sem tirar a conversa do vendedor. */
+  vacuo?: { vendedor: string | null; esperaMin: number };
 }
 
 interface NotaTeo {
@@ -2571,19 +2606,23 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
     if (!atual) return "sumiu";
     const fresca = atual as unknown as Conversa & { ativo: boolean; proxima_checagem: string | null };
     if (pedido && !fresca.ativo) return barra("bloqueado", "o Téo está desligado nesta conversa", "nota: Téo desligado aqui");
-    if (pedido && fresca.estado === "humano")
+    if (pedido?.vacuo && (fresca.estado !== "humano" || fresca.motivo_humano !== "vendedor"))
+      return barra("bloqueado", `a conversa não está mais com o vendedor (estado: ${fresca.estado})`, "vácuo: saiu do vendedor");
+    if (pedido && !pedido.vacuo && fresca.estado === "humano")
       return barra(
         "bloqueado",
         `a conversa está com o time${fresca.motivo_humano ? ` (${MOTIVO_HUMANO_FALA[fresca.motivo_humano] ?? fresca.motivo_humano})` : ""}${fresca.black_vendedor ? `, com ${primeiroNome(fresca.black_vendedor)}` : ""}: o Téo não responde por cima do vendedor`,
         "nota: conversa com o time"
       );
-    if (!fresca.ativo || !["novo", "em_conversa", "encerrado"].includes(fresca.estado))
+    if (!fresca.ativo || (!pedido?.vacuo && !["novo", "em_conversa", "encerrado"].includes(fresca.estado)))
       return barra("bloqueado", `a conversa não está com o Téo (estado: ${fresca.estado})`, "mudou de estado");
     if (!pedido && fresca.proxima_checagem && new Date(fresca.proxima_checagem).getTime() > Date.now()) return "já tratada";
     c = fresca;
     // Comprador da Imersão: o Téo não conversa nem marca call até a turma
     // acontecer (migração 0151). Depois, se ele escrever, a entrada reabre.
     const turmaImersao = await imersaoPendente(supabase, c.telefone);
+    if (turmaImersao && pedido?.vacuo)
+      return barra("bloqueado", "comprou a Imersão: o Téo não fala com ele até a turma", "vácuo: comprador da Imersão");
     if (turmaImersao) {
       if (c.estado !== "encerrado" || c.motivo_humano !== "imersao") {
         await supabase
@@ -2620,6 +2659,7 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
       retomouEm > 0 &&
       !reais.some((m) => m.senderBy === "user" && m.origin === "unniApi" && new Date(m.date).getTime() > retomouEm);
     if (
+      !pedido?.vacuo &&
       doVendedor &&
       Date.now() - new Date(doVendedor.date).getTime() < 48 * 3600_000 &&
       new Date(doVendedor.date).getTime() > retomouEm &&
@@ -2695,7 +2735,7 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
           "nota: janela fechada"
         );
       }
-      retomar = instrucaoDaNota(pedido);
+      retomar = pedido.vacuo ? instrucaoVacuo(pedido.vacuo) : instrucaoDaNota(pedido);
     } else if (c.estado === "novo") {
       if (!janelaAberta) {
         if (c.template_em) return "aguardando resposta do template";
@@ -2820,7 +2860,18 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
         await adiar(supabase, c.contact_id, proximas8hSP().getTime() - Date.now());
         return "cupom fica pras 8h";
       } else if (!pendente) {
-        if (ultima?.senderBy === "contact") {
+        // Volta combinada ainda de pé: o lead respondeu a promessa ("ok",
+        // "obrigada") e o Téo, com razão, não respondeu. A última mensagem fica
+        // sendo do lead e a conversa parava aqui como "já tratada" pra sempre:
+        // a volta nunca saía (William, Fernanda, Ana Carolina e mais 13 entre
+        // 23/11 e 07/12). Com volta combinada de antes do dia, segue pro
+        // acompanhar(), que manda no dia (Foley, 07/12).
+        const voltaDePe =
+          Boolean(c.call_retorno_em) &&
+          Boolean(ultima) &&
+          new Date(ultima!.date).getTime() <
+            new Date(`${diaSP(new Date(c.call_retorno_em!).getTime())}T00:00:00-03:00`).getTime();
+        if (ultima?.senderBy === "contact" && !voltaDePe) {
           await adiar(supabase, c.contact_id, intervaloDeChecagem(ocioso));
           return "já tratada";
         }
@@ -2881,11 +2932,11 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
     // pra mesma pessoa (senão cada passagem caía num vendedor diferente).
     const daBlack =
       c.black_vendedor && (cfg.vendedores ?? []).some((v) => v.nome === c.black_vendedor) ? c.black_vendedor : null;
-    const especialista = doTime ?? daBlack;
+    const especialista = pedido?.vacuo ? pedido.vacuo.vendedor : doTime ?? daBlack;
     // A automação "Lista de Espera 2.0" tira o atendente e sorteia um vendedor
     // quando o lead clica nos botões dela. Enquanto o Téo responde, a conversa
     // é dele, a não ser que alguém do time já tenha conversado com o lead.
-    if (!doTime && cfg.atendente_id) await garantirTeo(supabase, c, cfg.atendente_id);
+    if (!doTime && cfg.atendente_id && !pedido?.vacuo) await garantirTeo(supabase, c, cfg.atendente_id);
     // O sorteado do teste continua do Téo mesmo depois de uma passagem da Black
     // (black_vendedor); só sai do teste se tiver call ou conversa com alguém do time.
     // Venda direta do dia (teo_config.venda_direta_ate): todo lead sem especialista
@@ -2926,12 +2977,14 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
         .update({ venda_direta_ate: new Date(prorrogacao).toISOString() })
         .eq("contact_id", c.contact_id);
     }
+    // Vácuo do vendedor: a venda é dele; o Téo não vende nem fala de preço.
     const vendaTeo =
-      vendaDia ||
+      !pedido?.vacuo &&
+      (vendaDia ||
       (Boolean(semCall) && blackAtiva(cfg)) ||
       (blackAtiva(cfg) && !doTime && (c.venda_teo === true || !especialista)
         ? await sortearVendaTeo(supabase, cfg, c).catch(() => false)
-        : false);
+        : false));
     // Aluno pelo cadastro (tag) ou por compra de curso no e-mail do cadastro ou
     // num e-mail que o lead mandou na conversa (assim o Téo confirma sozinho).
     const alunoPorTag = lead.tags.some((t) => ALUNO_TAG.test(t.trim()));
@@ -3046,8 +3099,14 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
         return d ? `${diaFala(d)}, ${d}` : null;
       })(),
       marcarCall: (args) =>
-        diag && dCfg ? marcarDiag(supabase, dCfg, c, diag, args) : marcarCall(supabase, c, cfg, especialista, args),
-      voltarNoDia: diag ? undefined : (args) => combinarRetorno(supabase, c, cfg, args),
+        diag && dCfg
+          ? marcarDiag(supabase, dCfg, c, diag, args)
+          : pedido?.vacuo && !especialista
+            ? Promise.resolve(
+                "Não marque por aqui: não sei com qual especialista é esta conversa. Diga que o especialista já confirma o horário com ele, sem prometer nada."
+              )
+            : marcarCall(supabase, c, cfg, especialista, args),
+      voltarNoDia: diag || pedido?.vacuo ? undefined : (args) => combinarRetorno(supabase, c, cfg, args),
       desmarcarCall: (args) =>
         diag ? desmarcarDiag(supabase, c.contact_id, args.motivo) : desmarcarCallDoLead(supabase, c, cfg, args),
       // Fernando, 18/11: o Téo não corrige o vendedor na frente do lead; o
@@ -3056,7 +3115,7 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
         await anotar(supabase, c.contact_id, `🤖 Recado do Téo pro especialista: ${recado}`);
         await log(supabase, "recado pro vendedor", { contact_id: c.contact_id, nome: c.nome, recado });
       },
-      pedirCupom: diag ? undefined : (args) =>
+      pedirCupom: diag || pedido?.vacuo ? undefined : (args) =>
         pedirCupom(
           supabase,
           c,
@@ -3107,6 +3166,17 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
       return "devolveu ao vendedor";
     }
 
+    // Vácuo do vendedor: preço e condição são do vendedor. Se mesmo assim saiu
+    // valor na resposta, nada vai pro lead; fica a nota pro vendedor.
+    if (pedido?.vacuo && res.mensagens.some((t) => PRECO_RE.test(t))) {
+      await anotar(
+        supabase,
+        c.contact_id,
+        `🤖 Téo (vácuo do vendedor): o lead está esperando resposta há ${pedido.vacuo.esperaMin} min úteis e o assunto é preço/condição, então o Téo não respondeu. É com você.`
+      );
+      return barra("bloqueado", `resposta barrada (falava de preço): ${res.mensagens.join(" / ").slice(0, 300)}`, "vácuo: barrado (preço)");
+    }
+
     const enviadas: string[] = [];
     for (const [i, texto] of res.mensagens.entries()) {
       if (i > 0) await new Promise((r) => setTimeout(r, 1500));
@@ -3128,7 +3198,7 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
 
     const respostas = c.respostas + 1;
     let humano = res.humano;
-    if (!humano && respostas >= cfg.max_respostas) {
+    if (!humano && !pedido?.vacuo && respostas >= cfg.max_respostas) {
       humano = { motivo: "limite", resumo: "O Téo chegou no limite de respostas desta conversa." };
     }
     const ficha = [c.ficha, res.ficha].filter(Boolean).join("\n") || null;
@@ -3156,15 +3226,16 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
     await supabase
       .from("teo_conversas")
       .update({
-        estado: vaiProTime ? "humano" : recusou ? "encerrado" : "em_conversa",
-        motivo_humano: vaiProTime?.motivo ?? (recusou ? "sem_interesse" : null),
+        // Vácuo do vendedor: a conversa continua com o vendedor.
+        estado: pedido?.vacuo ? "humano" : vaiProTime ? "humano" : recusou ? "encerrado" : "em_conversa",
+        motivo_humano: pedido?.vacuo ? "vendedor" : vaiProTime?.motivo ?? (recusou ? "sem_interesse" : null),
         ultima_msg_tratada: ultimaDoLead?.id ?? c.ultima_msg_tratada,
         ultima_resposta_em: new Date().toISOString(),
         respostas,
         ficha,
         erro: null,
         atualizado_em: new Date().toISOString(),
-        proxima_checagem: recusou ? new Date(Date.now() + 2 * 3600_000).toISOString() : esperaCupom,
+        ...(pedido?.vacuo ? {} : { proxima_checagem: recusou ? new Date(Date.now() + 2 * 3600_000).toISOString() : esperaCupom }),
         ...(cupomRespondido ? { cupom_pendente: cupomRespondido } : {}),
         // Acompanhamento conta a etapa; resposta a quem escreveu zera o silêncio.
         // A volta com o cupom não é acompanhamento: não mexe na contagem.
@@ -3176,7 +3247,15 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
       })
       .eq("contact_id", c.contact_id);
 
-    if (diag && humano) {
+    if (pedido?.vacuo) {
+      const v = pedido.vacuo.vendedor ? primeiroNomeVendedor(pedido.vacuo.vendedor) : "especialista";
+      const partes = [
+        `🤖 Téo cobriu o vácuo (o lead esperava resposta há ${pedido.vacuo.esperaMin} min úteis). A conversa continua com você, ${v}.`,
+        res.mensagens.length ? `O Téo mandou: ${res.mensagens.join(" / ")}` : "O Téo leu e achou melhor não mandar nada.",
+        humano ? `Fica com você: ${humano.resumo}` : null,
+      ].filter(Boolean);
+      await anotar(supabase, c.contact_id, partes.join("\n"));
+    } else if (diag && humano) {
       await anotar(supabase, c.contact_id, `🤖 Téo (diagnóstico): precisa dos sócios — ${humano.motivo}\n${humano.resumo}`);
       await log(supabase, "diagnóstico: precisa dos sócios", { contact_id: c.contact_id, nome: c.nome, humano });
     } else if (ficaComTeo && humano) {
@@ -3205,7 +3284,11 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
             detalhe: `o Téo leu a nota e achou melhor não mandar nada agora${passou}. Ela fica como contexto nas próximas respostas`,
           };
     }
-    const nota = pedido
+    const nota = pedido?.vacuo
+      ? res.mensagens.length
+        ? "vácuo do vendedor: téo respondeu"
+        : "vácuo do vendedor: não mandou nada"
+      : pedido
       ? res.mensagens.length
         ? "agiu pela nota da equipe"
         : "nota da equipe: não mandou nada"
@@ -3985,6 +4068,200 @@ async function retomarVendedorParado(supabase: SupabaseClient, cfg: Config): Pro
   return feitos;
 }
 
+// ---------- vácuo do vendedor (Gusta, 08/12 10h00) ----------
+// "Em tese quando passa pro vendedor e ele não responde, o Téo tem que
+// responder." Conversa com o vendedor (humano/vendedor) em que a última
+// mensagem é do lead e ninguém respondeu em 30 min úteis (seg-sex 9h-19h, fora
+// disso conta a partir das 9h do próximo dia útil): o Téo lê a conversa toda e
+// resolve o que der sem passar por cima do vendedor (marca/remarca a call com
+// o MESMO vendedor, responde dúvida simples; preço e negociação ficam com o
+// vendedor), deixa nota pra ele e a conversa continua com o vendedor. Caso
+// Matheus Coutinho: pediu 12h às 17h56 de 07/12 e ninguém respondeu até 10h.
+// Chave em teo_config.vacuo_vendedor (migração 0184): desligado | teste | ligado.
+
+const VACUO_ESPERA_MIN = 30;
+const VACUO_REPETE_MIN = 120; // no máximo 1x a cada 2h úteis por lead
+const VACUO_POR_RODADA = 4;
+const VACUO_OLHA_HORAS = 120; // cobre fim de semana e feriado emendado
+const PRECO_RE = /(R\$\s?\d|\b\d{1,2}\s?x\s?(de\s)?R?\$?\s?\d|\b\d{1,3}(\.\d{3})+(,\d{2})?\b|\bcupom\b|\bdesconto de\b)/i;
+
+// Feriados nacionais (sem expediente do time).
+const FERIADOS = new Set([
+  "2026-12-25", "2027-01-01", "2027-02-08", "2027-02-09", "2027-03-26", "2027-04-21", "2027-05-01",
+  "2027-05-27", "2027-09-07", "2027-10-12", "2027-11-02", "2027-11-15", "2027-11-20", "2027-12-25",
+]);
+const SP_MS = 3 * 3600_000; // Brasília, UTC-3 fixo (sem horário de verão)
+
+function diaUtilSP(ms: number): boolean {
+  const d = new Date(ms - SP_MS);
+  const dow = d.getUTCDay();
+  return dow >= 1 && dow <= 5 && !FERIADOS.has(d.toISOString().slice(0, 10));
+}
+
+/** Minutos de expediente (seg-sex 9h-19h, Brasília) entre dois instantes. */
+function minutosUteis(de: number, ate: number): number {
+  if (ate <= de) return 0;
+  let total = 0;
+  // Meia-noite de Brasília do dia de "de".
+  let dia = Math.floor((de - SP_MS) / 86400_000) * 86400_000 + SP_MS;
+  while (dia < ate) {
+    if (diaUtilSP(dia + 12 * 3600_000)) {
+      const ini = Math.max(de, dia + 9 * 3600_000);
+      const fim = Math.min(ate, dia + 19 * 3600_000);
+      if (fim > ini) total += (fim - ini) / 60_000;
+    }
+    dia += 86400_000;
+  }
+  return Math.floor(total);
+}
+
+function expedienteAgora(ms = Date.now()): boolean {
+  const h = (((ms - SP_MS) % 86400_000) + 86400_000) % 86400_000 / 3600_000;
+  return diaUtilSP(ms) && h >= 9 && h < 19;
+}
+
+function instrucaoVacuo(v: { vendedor: string | null; esperaMin: number }): string {
+  const nome = v.vendedor ? primeiroNomeVendedor(v.vendedor) : null;
+  const quem = nome ?? "o especialista";
+  return [
+    `[Instrução interna, o lead não vê: esta conversa está com ${nome ? `o especialista ${nome}` : "um especialista do time"}, mas o lead escreveu e está sem resposta há ${v.esperaMin} min de horário comercial. Você cobre essa resposta agora SEM passar por cima de ${quem}.`,
+    `Leia a conversa toda, inclusive o que ${quem} já falou, e responda só o que o lead deixou pendente, curto e no seu jeito de sempre.`,
+    `1) Se o lead pediu, aceitou ou quer mudar um horário de call: marque com marcar_call num dos horários livres (todos são com ${quem}; a call nova substitui a antiga) e confirme com o link. Se o horário pedido não estiver livre, ofereça os livres.`,
+    "2) Dúvida simples (como funciona a call, link, acesso, horário, o que é o curso): responda.",
+    `3) Preço, valor, parcela, desconto, cupom, condição, pagamento ou negociação: NÃO fale nenhum valor nem prometa nada; diga só que ${quem} já responde sobre isso.`,
+    `Não contradiga nem refaça o que ${quem} combinou, não ofereça nada diferente, não chame passar_para_humano (a conversa já é dele) e não diga que ele sumiu nem peça desculpa por ele. Se quiser deixar um recado pra ${quem}, use avisar_vendedor.`,
+    "Se não houver nada a responder (o lead só agradeceu ou se despediu), devolva a resposta vazia.]",
+  ].join(" ");
+}
+
+interface CandidatoVacuo {
+  contact_id: string;
+  nome: string | null;
+  black_vendedor: string | null;
+}
+
+async function cobrirVacuoDoVendedor(supabase: SupabaseClient, cfg: Config): Promise<string[]> {
+  const vc = cfg.vacuo_vendedor ?? null;
+  const modo = vc?.modo ?? "desligado";
+  if (modo !== "teste" && modo !== "ligado") return [];
+  const agora = Date.now();
+  if (!expedienteAgora(agora)) return [];
+  const esperaMin = Math.max(1, Number(vc?.espera_min) || VACUO_ESPERA_MIN);
+  const teste = modo === "teste";
+
+  // Candidatos: no teste, só os contatos da lista; ligado, quem teve evento do
+  // Unnichat nos últimos dias (não lê o histórico de todo mundo a cada minuto).
+  let ids: string[];
+  if (teste) {
+    ids = (vc?.contatos ?? []).filter(Boolean);
+  } else {
+    const { data: eventos } = await supabase
+      .from("webhook_log")
+      .select("contato:body->contact->>id")
+      .eq("source", "unnichat")
+      .gte("created_at", new Date(agora - VACUO_OLHA_HORAS * 3600_000).toISOString())
+      .limit(8000);
+    ids = [
+      ...new Set(((eventos ?? []) as { contato: string | null }[]).map((e) => e.contato).filter((x): x is string => Boolean(x))),
+    ];
+  }
+  if (!ids.length) return [];
+  const candidatos: CandidatoVacuo[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await supabase
+      .from("teo_conversas")
+      .select("contact_id, nome, black_vendedor")
+      .eq("estado", "humano")
+      .eq("ativo", true)
+      .eq("motivo_humano", "vendedor")
+      .in("contact_id", ids.slice(i, i + 200));
+    candidatos.push(...((data ?? []) as CandidatoVacuo[]));
+  }
+  const feitos: string[] = [];
+  let agiu = 0;
+  for (const p of candidatos) {
+    if (agiu >= VACUO_POR_RODADA) break;
+    const msgs = await historico(supabase, p.contact_id).catch(() => null);
+    if (!msgs) continue;
+    const reais = msgs.filter((m) => m.senderBy !== "platform" && m.type !== "note");
+    const ultima = reais[reais.length - 1];
+    if (!ultima || ultima.senderBy !== "contact") continue; // já respondido (vendedor, Téo ou painel)
+    const t = new Date(ultima.date).getTime();
+    const espera = minutosUteis(t, agora);
+    if (espera < esperaMin) continue;
+    if (soAgradecimentoOuDespedida(ultima.message)) continue;
+    // Já cuidou desta mensagem, ou respondeu este lead há menos de 2h úteis.
+    const { data: antes } = await supabase
+      .from("webhook_log")
+      .select("created_at, msg_id:body->>msg_id, status:body->>status")
+      .eq("source", "teo")
+      .eq("note", "vácuo do vendedor")
+      .eq("body->>contact_id", p.contact_id)
+      .order("created_at", { ascending: false })
+      .limit(10);
+    const hist = (antes ?? []) as { created_at: string; msg_id: string | null; status: string | null }[];
+    const desta = hist.filter((h) => h.msg_id === ultima.id);
+    if (desta.some((h) => h.status !== "travada" && h.status !== "erro")) continue;
+    if (desta.filter((h) => h.status === "erro").length >= 3) continue;
+    const ultimaResposta = hist.find((h) => h.status === "respondido");
+    if (ultimaResposta && minutosUteis(new Date(ultimaResposta.created_at).getTime(), agora) < VACUO_REPETE_MIN) continue;
+    // Call acontecendo agora: o vendedor está com ele.
+    const { count: emCall } = await supabase
+      .from("teo_calls")
+      .select("id", { count: "exact", head: true })
+      .eq("contact_id", p.contact_id)
+      .neq("status", "cancelada")
+      .gte("inicio", new Date(agora - 90 * 60_000).toISOString())
+      .lte("inicio", new Date(agora + 20 * 60_000).toISOString());
+    if (emCall) continue;
+    // Quem é o vendedor: o atendente no Unnichat, a call dele, quem falou na conversa ou a passagem da Black.
+    const time = cfg.vendedores ?? [];
+    const r = await unnichat(supabase, "GET", `/contact/${p.contact_id}/assign`).catch(() => null);
+    const dono = (r?.body as { data?: { id?: string } | null } | null)?.data ?? null;
+    const peloAtendente = dono?.id ? time.find((v) => v.atendente_id === dono.id)?.nome ?? null : null;
+    const vendedor =
+      peloAtendente ??
+      (await vendedorDoLead(supabase, cfg, p.contact_id).catch(() => null)) ??
+      especialistaDaConversa(msgs, cfg) ??
+      (p.black_vendedor && time.some((v) => v.nome === p.black_vendedor) ? p.black_vendedor : null);
+    const base = {
+      contact_id: p.contact_id,
+      nome: p.nome,
+      vendedor,
+      msg_id: ultima.id,
+      lead_escreveu_em: ultima.date,
+      recebida: (ultima.message ?? "").slice(0, 300),
+      minutos_uteis: espera,
+      teste,
+    };
+    // Janela de 24 h fechada: texto livre não sai; só registra (o vigia de vácuo cobra o time).
+    if (agora - t >= JANELA_MS) {
+      await log(supabase, "vácuo do vendedor", { ...base, status: "fora_janela", detalhe: "janela de 24 h fechada: não respondeu" });
+      feitos.push(`vácuo ${p.nome}: janela fechada`);
+      continue;
+    }
+    const { data: conv } = await supabase.from("teo_conversas").select(CAMPOS_CONVERSA).eq("contact_id", p.contact_id).maybeSingle();
+    if (!conv) continue;
+    agiu++;
+    const pedido: PedidoDaNota = {
+      id: `vacuo-${ultima.id}`,
+      texto: "vácuo do vendedor",
+      autor: "Téo",
+      vacuo: { vendedor, esperaMin: espera },
+    };
+    const res = await tratar(supabase, conv as unknown as Conversa, cfg, pedido);
+    const s = pedido.saida;
+    await log(supabase, "vácuo do vendedor", {
+      ...base,
+      status: s?.status ?? (res === "travada" ? "travada" : "erro"),
+      detalhe: (s?.detalhe ?? res).slice(0, 500),
+      enviadas: s?.resposta ?? null,
+    });
+    feitos.push(`vácuo ${p.nome}: ${s?.status ?? res}`);
+  }
+  return feitos;
+}
+
 async function rodar() {
   const supabase = getSupabaseAdmin();
   if (!supabase) return NextResponse.json({ error: "Supabase não configurado." }, { status: 501 });
@@ -4003,11 +4280,22 @@ async function rodar() {
     await log(supabase, "erro", { erro: `varredura diag: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) });
     return [] as string[];
   });
+  // Comprador do Airbnb do Zero que respondeu e ficou sem resposta (05/12).
+  const adz = await varrerAdz(supabase).catch(async (e) => {
+    await log(supabase, "erro", { erro: `varredura adz: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) });
+    return [] as string[];
+  });
   const tags = await marcarTag(supabase, cfg as Config);
   // Notas da equipe (WhatsApp do Téo no painel) antes da fila: "Agir agora"
   // roda já nesta rodada.
   const notas = await cuidarDasNotas(supabase, cfg as Config).catch(async (e) => {
     await log(supabase, "erro", { erro: `notas: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) });
+    return [] as string[];
+  });
+
+  // Vácuo do vendedor (Gusta, 08/12): lead esperando o vendedor há 30 min úteis.
+  const vacuo = await cobrirVacuoDoVendedor(supabase, cfg as Config).catch(async (e) => {
+    await log(supabase, "erro", { erro: `vácuo do vendedor: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) });
     return [] as string[];
   });
 
@@ -4039,7 +4327,7 @@ async function rodar() {
   }
   await Promise.all(Array.from({ length: PARALELO }, () => pista()));
 
-  return NextResponse.json({ ok: true, calls, black, inscritos, varredura, tags, notas, resultado, ms: Date.now() - inicio });
+  return NextResponse.json({ ok: true, calls, black, inscritos, varredura, adz, tags, notas, vacuo, resultado, ms: Date.now() - inicio });
 }
 
 // Agendamento pelo Max (Fernando, 04/12: "se for pra mandar, sugere call e

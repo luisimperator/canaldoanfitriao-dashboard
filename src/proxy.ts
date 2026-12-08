@@ -44,6 +44,8 @@ function ehLpPublica(p: string): boolean {
     p === "/imersao/minha-sala" ||
     // Formulário público de diagnóstico (ficha cai em public.diagnostico_fichas, só gestor lê).
     p === "/diagnostico" || p === "/diagnostico/salvar" ||
+    // Aplicação pública da Mentoria Alfaiate (cai em public.aplicacoes, só gestor lê).
+    p === "/aplicacao" || p === "/aplicacao/salvar" ||
     // Documentos de diagnóstico pra cliente (/d/<cliente>-<aleatório>): públicos, noindex.
     p.startsWith("/d/") ||
     p.startsWith("/marca/") ||
@@ -128,6 +130,11 @@ export async function proxy(request: NextRequest) {
   // Rota do OpenClaw que entrega o feedback das calls aos vendedores: sem
   // sessão, exige o Bearer OPENCLAW_FEEDBACK_TOKEN e responde 401 sem ele.
   if (pathname.startsWith("/api/openclaw/")) {
+    return NextResponse.next();
+  }
+  // Copiloto de vendas (extensão do Chrome, repo copiloto-vendas): sem sessão,
+  // exige o header x-copiloto-token (COPILOTO_TOKEN) e responde 401 sem ele.
+  if (pathname === "/api/copiloto") {
     return NextResponse.next();
   }
   // Agenda das calls (.ics) assinada no Google Agenda: o Google busca sem
