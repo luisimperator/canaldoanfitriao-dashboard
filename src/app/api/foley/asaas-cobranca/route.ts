@@ -80,6 +80,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: r.ok, status: r.status, pagamento: r.data });
   }
 
+  if (acao === "encargos") {
+    // { acao: "encargos", paymentId, multaPct, jurosMesPct } -> multa (%) e juros ao mês (%) de atraso numa parcela
+    const r = await asaas("PUT", `/payments/${String(b.paymentId)}`, {
+      fine: { value: Number(b.multaPct), type: "PERCENTAGE" },
+      interest: { value: Number(b.jurosMesPct) },
+    });
+    return NextResponse.json({ ok: r.ok, status: r.status, pagamento: r.data });
+  }
+
   if (acao === "notificacoes") {
     // { acao: "notificacoes", customerId, celular? } -> atualiza o celular (se vier) e liga todos os avisos;
     // sem celular válido, liga só o e-mail.
