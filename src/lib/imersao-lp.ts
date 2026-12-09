@@ -28,7 +28,7 @@ export const PIXEL_PADRAO = "809047156423185";
 // ---------- conteúdo ----------
 const PROVA = {
   faturamento: "R$ 3,9 milhões", // ainda o número da LP de 2025: conferir
-  imoveis: "60",
+  imoveis: "460",
 };
 
 const NUMEROS = [
@@ -62,7 +62,7 @@ const CARDS = [
     img: "algoritmo",
     titulo: "Decifrando o algoritmo do Airbnb",
     sub: "Por que você sumiu das buscas e como voltar.",
-    texto: `Quem aparece primeiro, o que mudou e o que fazer quando o anúncio some do nada. Estratégias que eu uso nos mais de ${PROVA.imoveis} imóveis que administro.`,
+    texto: `Quem aparece primeiro, o que mudou e o que fazer quando o anúncio some do nada. Estratégias que eu uso nos ${PROVA.imoveis} imóveis que administro.`,
     sai: "Como descobrir se está invisível e voltar a aparecer.",
   },
   {
@@ -166,7 +166,7 @@ const BIO = {
     "+200.000 seguidores no Instagram",
     "+120.000 inscritos no YouTube",
     "+2.000 alunos formados nos cursos online",
-    `Gerencia portfólio de ${PROVA.imoveis}+ imóveis de temporada`,
+    `Gerencia portfólio de ${PROVA.imoveis} imóveis de temporada`,
     "Palestrante em eventos oficiais do Airbnb",
   ],
   frase:
