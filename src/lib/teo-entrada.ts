@@ -128,25 +128,32 @@ async function ehDiagnostico(supabase: SupabaseClient, telefone: string | null):
   return Boolean(cv?.length || fi?.length);
 }
 
-// Lead do Instagram LISTA (Gusta, 07/12): o botão "Chamar no WhatsApp" da
-// automação "DIGITE > LISTA" do @romulovillela abre este WhatsApp com a frase
-// "Comentei LISTA no Instagram do Rômulo...". Quem chega com ela ganha a tag
-// ig-lista no Unnichat (origem, pra medir) e uma linha no webhook_log. O
-// roteiro da conversa está em teo_config.instrucoes_extras.
-const TAG_IG_LISTA_ID = "01a25181-c71d-7778-8d03-dfa10e212f07";
-const FRASE_IG_LISTA = /comentei\s+lista/i;
-async function marcarOrigemIgLista(
+// Leads do Instagram (Gusta 07/12 LISTA; Fernando 08/12 VIDIGAL/FLORIPA/BLACK):
+// o botão "Chamar no WhatsApp" das automações "DIGITE > ..." do @romulovillela
+// abre este WhatsApp com a frase "Comentei <PALAVRA> no Instagram do Rômulo...".
+// Quem chega com ela ganha a tag ig-<palavra> no Unnichat (origem, pra medir) e
+// uma linha no webhook_log. O roteiro da conversa está em
+// teo_config.instrucoes_extras (blocos [[IG-...]]).
+const ORIGENS_IG: { origem: string; frase: RegExp; tagId: string; nome: string }[] = [
+  { origem: "ig-lista", frase: /comentei\s+lista/i, tagId: "01a25181-c71d-7778-8d03-dfa10e212f07", nome: "Instagram LISTA" },
+  { origem: "ig-vidigal", frase: /comentei\s+vidigal/i, tagId: "01a25849-bde1-737d-9a5f-be7ce593c853", nome: "Instagram VIDIGAL" },
+  { origem: "ig-floripa", frase: /comentei\s+floripa/i, tagId: "01a25849-c7b1-714c-9000-b5ed097089a2", nome: "Instagram FLORIPA" },
+  { origem: "ig-black", frase: /comentei\s+black/i, tagId: "01a25849-ca1b-738c-a2ca-3201846a40bc", nome: "Instagram BLACK" },
+];
+async function marcarOrigemIg(
   supabase: SupabaseClient,
   contato: { id?: string; name?: string; lastMessage?: string } | undefined
 ): Promise<void> {
-  if (!contato?.id || !FRASE_IG_LISTA.test(contato.lastMessage ?? "")) return;
+  if (!contato?.id) return;
+  const o = ORIGENS_IG.find((x) => x.frase.test(contato.lastMessage ?? ""));
+  if (!o) return;
   try {
-    const r = await unnichat(supabase, "POST", `/contact/${contato.id}/tags`, { tag_id: TAG_IG_LISTA_ID });
+    const r = await unnichat(supabase, "POST", `/contact/${contato.id}/tags`, { tag_id: o.tagId });
     const ok = r.status >= 200 && r.status < 300 && (r.body as { success?: boolean } | null)?.success !== false;
     await supabase.from("webhook_log").insert({
       source: "teo",
-      note: ok ? "origem ig-lista (Instagram LISTA)" : "origem ig-lista: tag falhou",
-      body: { contact_id: contato.id, nome: contato.name ?? null, origem: "ig-lista", status: r.status },
+      note: ok ? `origem ${o.origem} (${o.nome})` : `origem ${o.origem}: tag falhou`,
+      body: { contact_id: contato.id, nome: contato.name ?? null, origem: o.origem, status: r.status },
     });
   } catch {
     // a marcação de origem nunca segura a entrada no Téo
@@ -163,7 +170,7 @@ export async function inscreverEntrada(
   const id = contato?.id;
   if (!id) return { ok: true };
   if (await respostaAvisoAtraso(supabase, contato)) return { ok: true };
-  await marcarOrigemIgLista(supabase, contato);
+  await marcarOrigemIg(supabase, contato);
   const { data: cfg } = await supabase.from("teo_config").select("ligado, vendedores").eq("id", 1).maybeSingle();
   if (!cfg?.ligado) return { ok: true };
 
