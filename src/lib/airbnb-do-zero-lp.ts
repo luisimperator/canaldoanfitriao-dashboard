@@ -413,9 +413,9 @@ html.mv .sp.on .sp-c{animation:mvsobe .8s var(--mve) var(--d,0s) backwards}
 <section><div class="wrap"><div class="bio">
 <div class="ft"><img loading="lazy" src="/lp/airbnb-do-zero/romulo.webp" width="900" height="1280" alt="Rômulo Villela sorrindo"></div>
 <div><span class="label">Quem vai te ensinar</span><h2 style="margin:14px 0 18px">Rômulo Villela</h2>
-<p class="lead">Em 2016, o Rômulo colocou um quarto no Airbnb pra ajudar a pagar o aluguel. Hoje ele tem <b>mais de 60 imóveis sob gestão</b> e já passou de <b>11 mil locações</b>.</p>
+<p class="lead">Em 2016, o Rômulo colocou um quarto no Airbnb pra ajudar a pagar o aluguel. Hoje ele tem <b>460 imóveis sob gestão</b> e já passou de <b>11 mil locações</b>.</p>
 <p class="lead" style="margin-top:14px">É o criador do Canal do Anfitrião e do Anfitrião 5 Estrelas, a comunidade de anfitriões do canal, e palestrante em eventos oficiais do Airbnb.</p>
-<div class="nums"><div><b>10+</b><span>anos de Airbnb</span></div><div><b>60+</b><span>imóveis sob gestão</span></div><div><b>11 mil+</b><span>locações</span></div><div><b>2.000+</b><span>alunos nos cursos</span></div><div><b>200 mil+</b><span>no Instagram</span></div><div><b>120 mil+</b><span>no YouTube</span></div></div></div>
+<div class="nums"><div><b>10+</b><span>anos de Airbnb</span></div><div><b>460</b><span>imóveis sob gestão</span></div><div><b>11 mil+</b><span>locações</span></div><div><b>2.000+</b><span>alunos nos cursos</span></div><div><b>200 mil+</b><span>no Instagram</span></div><div><b>120 mil+</b><span>no YouTube</span></div></div></div>
 </div></div></section>
 
 <section class="branco" id="se-paga"><div class="wrap">

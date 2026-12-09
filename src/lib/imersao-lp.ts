@@ -35,7 +35,7 @@ const NUMEROS = [
   { valor: 200, sufixo: " mil", prefixo: "+", rotulo: "seguidores no Instagram" },
   { valor: 120, sufixo: " mil", prefixo: "+", rotulo: "inscritos no YouTube" },
   { valor: 2000, sufixo: "", prefixo: "+", rotulo: "alunos formados" },
-  { valor: 60, sufixo: "+", prefixo: "", rotulo: "imóveis sob gestão" },
+  { valor: 460, sufixo: "", prefixo: "", rotulo: "imóveis sob gestão" },
 ];
 
 const TICKER = [

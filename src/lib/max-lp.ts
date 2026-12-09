@@ -467,7 +467,7 @@ footer{background:var(--dark-2);color:#8a8a8a;text-align:center;padding:30px 20p
     <div class="palco">
       <div class="retrato rv pop" style="--d:.15s" role="img" aria-label="Rômulo Villela">
         <div class="foto"></div>
-        <div class="nome"><b>Rômulo Villela</b><span>Anfitrião desde 2016<br><i>60+ imóveis</i> · 1.700+ alunos</span></div>
+        <div class="nome"><b>Rômulo Villela</b><span>Anfitrião desde 2016<br><i>460 imóveis</i> · 1.700+ alunos</span></div>
       </div>
       <div class="celular rv" style="--d:.45s">
       <div class="phone flutua">
@@ -658,7 +658,7 @@ footer{background:var(--dark-2);color:#8a8a8a;text-align:center;padding:30px 20p
       <h2 class="rv" style="--d:.1s;margin-top:18px">O método do <span class="c">Rômulo Villela</span>, no seu WhatsApp.</h2>
       <div class="linha">
         <div class="tl rv esq" style="--d:.15s"><div class="y">2016</div><div class="x">Um quarto no Airbnb pra ajudar no aluguel</div></div>
-        <div class="tl rv esq" style="--d:.25s"><div class="y">Hoje</div><div class="x">Mais de <span class="c">60 imóveis</span> sob gestão</div></div>
+        <div class="tl rv esq" style="--d:.25s"><div class="y">Hoje</div><div class="x"><span class="c">460 imóveis</span> sob gestão</div></div>
       </div>
       <div class="stats rv" style="--d:.35s">
         <div class="stat"><div class="n"><span data-conta="10">10</span><small>+</small></div><div class="l">anos</div></div>

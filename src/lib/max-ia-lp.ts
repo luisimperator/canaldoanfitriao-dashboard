@@ -615,7 +615,7 @@ footer{background:var(--dark-2);color:#8a8a8a;text-align:center;padding:30px 20p
       <h2 class="rv" style="--d:.1s;margin-top:18px">Feito com quem <span class="c">vive de Airbnb</span>.</h2>
       <div class="linha">
         <div class="tl rv esq" style="--d:.15s"><div class="y">2016</div><div class="x">Um quarto no Airbnb pra ajudar no aluguel</div></div>
-        <div class="tl rv esq" style="--d:.25s"><div class="y">Hoje</div><div class="x">Mais de <span class="c">60 imóveis</span> sob gestão</div></div>
+        <div class="tl rv esq" style="--d:.25s"><div class="y">Hoje</div><div class="x"><span class="c">460 imóveis</span> sob gestão</div></div>
       </div>
       <div class="stats rv" style="--d:.35s">
         <div class="stat"><div class="n"><span data-conta="10">10</span><small>+</small></div><div class="l">anos</div></div>
