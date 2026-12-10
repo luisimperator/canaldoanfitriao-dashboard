@@ -111,7 +111,9 @@ const CAMPOS_CONVERSA =
 interface Config {
   ligado: boolean;
   horarios: string[] | null;
-  vendedores: { nome: string; email: string; atendente_id: string; sala?: string | null }[] | null;
+  /** horarios: grade própria do vendedor (mesmo formato de teo_config.horarios);
+   * sem ela, vale a grade global. Gusta, 10/12: Flávio 8h-17h, Breno 10h-19h. */
+  vendedores: { nome: string; email: string; atendente_id: string; sala?: string | null; horarios?: string[] | null }[] | null;
   auto_inscrever_ate: string | null;
   /** Modo Black: até quando vale (null = desligado). */
   black_ate?: string | null;
@@ -1105,12 +1107,20 @@ function diaSP(ms: number): string {
   return local(new Date(ms).toISOString()).slice(0, 10);
 }
 
-// Dias com agenda (horários da config) daqui pra frente, em ordem.
+// Grade de um vendedor: a dele em teo_config.vendedores[].horarios, se tiver;
+// senão a global teo_config.horarios (Gusta, 10/12: cada um no seu expediente).
+function gradeDe(cfg: Config, vendedor: string): string[] {
+  const g = (cfg.vendedores ?? []).find((v) => v.nome === vendedor)?.horarios;
+  return Array.isArray(g) && g.length > 0 ? g : (cfg.horarios ?? []);
+}
+
+// Dias com agenda (horários da config, de qualquer vendedor) daqui pra frente, em ordem.
 function diasComAgenda(cfg: Config): string[] {
   const agora = Date.now();
+  const todas = [...(cfg.horarios ?? []), ...(cfg.vendedores ?? []).flatMap((v) => (Array.isArray(v.horarios) ? v.horarios : []))];
   return [
     ...new Set(
-      (cfg.horarios ?? [])
+      todas
         .filter((h) => typeof h === "string" && new Date(h).getTime() > agora)
         .map((h) => local(h).slice(0, 10))
     ),
@@ -1193,35 +1203,47 @@ async function horariosLivres(
     const res: { h: string; horario: string; vendedor: string }[] = [];
     for (const h of candidatos) {
       const ts = new Date(h).getTime();
-      const livres = vendedores.filter((v) => !ocupado(ts, v, folga));
+      const livres = vendedores.filter((v) => noExpediente(ts, v) && !ocupado(ts, v, folga));
       if (livres.length === 0) continue;
       const [escolhido] = ordemDoDia(livres, (v) => carga.get(`${dia(h)}|${v}`) ?? 0, taxa);
       res.push({ h, horario: local(h), vendedor: escolhido });
     }
     return res;
   };
-  const grade = (cfg.horarios ?? [])
-    .filter((h) => typeof h === "string")
-    .map((h) => new Date(h).getTime())
-    .sort((a, b) => a - b);
-  const noExpediente = (ts: number) => grade.some((g) => ts >= g && ts < g + BLOCO_MS);
-  const cabe = (ts: number) => ts > Date.now() + ANTECEDENCIA_MS && diaSP(ts) <= limite && noExpediente(ts);
+  // Grade POR VENDEDOR (Gusta, 10/12: Flávio entra 8h e sai 17h, Breno das
+  // 10h às 19h; vendedor sem grade própria usa a global). Cada vendedor só
+  // recebe call dentro dos blocos da grade dele.
+  const grades = new Map<string, number[]>();
+  for (const v of vendedores) {
+    grades.set(
+      v,
+      gradeDe(cfg, v)
+        .filter((h) => typeof h === "string")
+        .map((h) => new Date(h).getTime())
+        .sort((a, b) => a - b)
+    );
+  }
+  const noExpediente = (ts: number, v: string) => (grades.get(v) ?? []).some((g) => ts >= g && ts < g + BLOCO_MS);
+  const cabe = (ts: number, v: string) =>
+    ts > Date.now() + ANTECEDENCIA_MS && diaSP(ts) <= limite && noExpediente(ts, v);
   const candidatos = new Set<string>();
-  // Sequência de 40 em 40 min a partir do começo de cada turno da grade
-  // (10h, 10h40, 11h20; 13h, 13h40, 14h20, 15h, 15h40, 16h20).
-  for (let i = 0; i < grade.length; i++) {
-    if (i > 0 && grade[i] - grade[i - 1] <= BLOCO_MS) continue;
-    for (let ts = grade[i]; noExpediente(ts); ts += INTERVALO_MS) {
-      if (cabe(ts)) candidatos.add(new Date(ts).toISOString());
+  // Sequência de 40 em 40 min a partir do começo de cada turno da grade de
+  // cada vendedor (Flávio 8h30, 9h10...; Breno 10h30, 11h10...).
+  for (const [v, grade] of grades) {
+    for (let i = 0; i < grade.length; i++) {
+      if (i > 0 && grade[i] - grade[i - 1] <= BLOCO_MS) continue;
+      for (let ts = grade[i]; noExpediente(ts, v); ts += INTERVALO_MS) {
+        if (cabe(ts, v)) candidatos.add(new Date(ts).toISOString());
+      }
     }
   }
   // 40 min antes ou depois de cada call já marcada (call marcada fora da
   // sequência, como as de hora cheia de antes de 08/12, as do link do Max ou
-  // as que o time põe na mão).
+  // as que o time põe na mão), dentro da grade do mesmo vendedor.
   for (const m of marcadas ?? []) {
-    if (!m.vendedor) continue;
+    if (!m.vendedor || !grades.has(m.vendedor)) continue;
     const t = new Date(m.inicio).getTime();
-    for (const ts of [t - INTERVALO_MS, t + INTERVALO_MS]) if (cabe(ts)) candidatos.add(new Date(ts).toISOString());
+    for (const ts of [t - INTERVALO_MS, t + INTERVALO_MS]) if (cabe(ts, m.vendedor)) candidatos.add(new Date(ts).toISOString());
   }
   if (candidatos.size === 0) return [];
   // O mesmo horário pode vir da sequência e de uma call: vale uma vez só.
