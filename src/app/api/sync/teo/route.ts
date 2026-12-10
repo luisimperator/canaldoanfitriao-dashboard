@@ -1232,11 +1232,12 @@ async function horariosLivres(
   // Compromissos da agenda própria do vendedor: a call do Téo (40 min) não
   // pode começar a menos de um intervalo antes do compromisso nem antes de
   // terminar o compromisso + o respiro (intervalo - 40 min). Evento que é a
-  // própria call do Téo (convite aceito, mesmo início de uma teo_calls do
-  // vendedor, cancelada ou não) fica de fora: quem manda nele é a teo_calls.
+  // própria call do Téo (convite aceito, mesmo início de uma teo_calls ativa
+  // do vendedor) fica de fora: quem manda nele é a teo_calls. Call cancelada
+  // no mesmo horário não esconde compromisso do vendedor.
   const iniciosTeo = new Map<string, number[]>();
   for (const m of todasCalls ?? []) {
-    if (!m.vendedor) continue;
+    if (!m.vendedor || m.status === "cancelada") continue;
     iniciosTeo.set(m.vendedor, [...(iniciosTeo.get(m.vendedor) ?? []), new Date(m.inicio).getTime()]);
   }
   const compromissos = new Map<string, Ocupado[]>();
