@@ -113,7 +113,19 @@ interface Config {
   horarios: string[] | null;
   /** horarios: grade própria do vendedor (mesmo formato de teo_config.horarios);
    * sem ela, vale a grade global. Gusta, 10/12: Flávio 8h-17h, Breno 10h-19h. */
-  vendedores: { nome: string; email: string; atendente_id: string; sala?: string | null; horarios?: string[] | null }[] | null;
+  vendedores: {
+    nome: string;
+    email: string;
+    atendente_id: string;
+    sala?: string | null;
+    horarios?: string[] | null;
+    /** Minutos mínimos entre o início de duas calls do vendedor (padrão
+     * INTERVALO_PADRAO_MIN). Muda sem deploy. */
+    intervalo_min?: number | null;
+  }[] | null;
+  /** Distância mínima entre calls do mesmo vendedor pra quem não tem a sua
+   * (vendedores[].intervalo_min). Opcional: sem a coluna, vale o padrão. */
+  intervalo_min?: number | null;
   auto_inscrever_ate: string | null;
   /** Modo Black: até quando vale (null = desligado). */
   black_ate?: string | null;
@@ -1114,6 +1126,19 @@ function gradeDe(cfg: Config, vendedor: string): string[] {
   return Array.isArray(g) && g.length > 0 ? g : (cfg.horarios ?? []);
 }
 
+// Distância mínima entre o início de duas calls do mesmo vendedor: call de 40
+// min + 20 livres = 1h, ocupação de ~70% (Gusta/Dr. Guilherme 10/12, Hormozi;
+// Flávio: "em 13 minutos não dá pra ir no banheiro"). Era 40 min de 03/12 a
+// 10/12. Configurável sem deploy: teo_config.vendedores[].intervalo_min (ou
+// teo_config.intervalo_min pra todos).
+const INTERVALO_PADRAO_MIN = 60;
+function intervaloDe(cfg: Config, vendedor: string): number {
+  const proprio = Number((cfg.vendedores ?? []).find((v) => v.nome === vendedor)?.intervalo_min);
+  const geral = Number(cfg.intervalo_min);
+  const min = proprio > 0 ? proprio : geral > 0 ? geral : INTERVALO_PADRAO_MIN;
+  return min * 60_000;
+}
+
 // Dias com agenda (horários da config, de qualquer vendedor) daqui pra frente, em ordem.
 function diasComAgenda(cfg: Config): string[] {
   const agora = Date.now();
@@ -1141,12 +1166,13 @@ function proximoDiaComAgenda(cfg: Config): string | null {
 }
 
 // Horários de hoje e amanhã (daqui a 30 min+) em que algum vendedor está
-// livre, um a cada 40 min dentro do expediente da config. Os vendedores
+// livre, um a cada intervaloDe() (60 min) dentro do expediente da config. Os vendedores
 // atendem em paralelo (cada um no seu computador): o mesmo horário aceita uma
 // call por vendedor. Em cada horário vai o vendedor livre que ordemDoDia()
 // escolhe. Se alguém do time já conversou com o lead, só os horários dessa
-// pessoa. Também entram os horários 40 min antes ou depois de uma call que o
-// vendedor já tem, pra encostar nas calls marcadas fora da sequência.
+// pessoa. Também entram os horários um intervalo antes ou depois de uma call
+// que o vendedor já tem (call fora da sequência), só se não houver horário da
+// sequência livre a menos de um intervalo dele (nunca encaixe colado).
 async function horariosLivres(
   supabase: SupabaseClient,
   cfg: Config,
@@ -1167,12 +1193,13 @@ async function horariosLivres(
       .gte("inicio", new Date(Date.now() - 12 * 3600_000).toISOString()),
     taxasDeFechamentoEmCall(supabase, time),
   ]);
-  // Entre o início de uma call e o da próxima do mesmo vendedor, 40 min (a
-  // call tem 30 min no convite; sobram 10 de folga), sempre, com o dia vazio
-  // ou cheio (Fernando, 03/12 e 08/12: "marcar um a cada 40 minutos"). Até
-  // 08/12 era 1h com espaço no dia e 40 min só no dia lotado (25/11); até
-  // 24/11 o encaixe era de 30 min e as calls saíam emendadas.
-  const INTERVALO_MS = 40 * 60_000;
+  // Entre o início de uma call e o da próxima do mesmo vendedor, intervaloDe()
+  // (padrão 60 min: call de 40 + 20 livres; Gusta 10/12, ocupação de ~70%).
+  // De 03/12 a 10/12 eram 40 min ("marcar um a cada 40 minutos"); até 08/12
+  // era 1h com espaço no dia e 40 min só no dia lotado (25/11); até 24/11 o
+  // encaixe era de 30 min e as calls saíam emendadas.
+  const intervalo = new Map<string, number>(time.map((v) => [v, intervaloDe(cfg, v)]));
+  const INTERVALO_MS = (v: string) => intervalo.get(v) ?? INTERVALO_PADRAO_MIN * 60_000;
   // Cada horário da grade cobre meia hora de expediente: a call só começa
   // dentro desses blocos (nunca no almoço nem depois do último horário; com a
   // grade das 13h às 16h, a última começa às 16h20).
@@ -1187,7 +1214,7 @@ async function horariosLivres(
     lista.push(new Date(m.inicio).getTime());
     inicios.set(m.vendedor, lista);
   }
-  const ocupado = (ts: number, v: string, folga = INTERVALO_MS) =>
+  const ocupado = (ts: number, v: string, folga = INTERVALO_MS(v)) =>
     (inicios.get(v) ?? []).some((t) => Math.abs(t - ts) < folga);
   // Calls de vendedores diferentes podem acontecer no mesmo horário (cada um
   // no seu computador): o Téo oferece os horários mais próximos, sem evitar
@@ -1199,14 +1226,14 @@ async function horariosLivres(
   for (const m of marcadas ?? []) {
     if (m.vendedor) carga.set(`${dia(m.inicio)}|${m.vendedor}`, (carga.get(`${dia(m.inicio)}|${m.vendedor}`) ?? 0) + 1);
   }
-  const livresCom = (folga: number, candidatos: string[]) => {
+  const livresCom = (candidatos: string[]) => {
     const res: { h: string; horario: string; vendedor: string }[] = [];
     for (const h of candidatos) {
       const ts = new Date(h).getTime();
       // Só o vendedor cuja sequência (ou encaixe) gerou o horário: com grades
       // diferentes, o 13h30 do Flávio não vai pro Breno (furaria a sequência dele).
       const donos = candidatos_v.get(h);
-      const livres = vendedores.filter((v) => (donos?.has(v) ?? false) && !ocupado(ts, v, folga));
+      const livres = vendedores.filter((v) => (donos?.has(v) ?? false) && !ocupado(ts, v));
       if (livres.length === 0) continue;
       const [escolhido] = ordemDoDia(livres, (v) => carga.get(`${dia(h)}|${v}`) ?? 0, taxa);
       res.push({ h, horario: local(h), vendedor: escolhido });
@@ -1236,28 +1263,41 @@ async function horariosLivres(
     candidatos.add(iso);
     candidatos_v.set(iso, (candidatos_v.get(iso) ?? new Set<string>()).add(v));
   };
-  // Sequência de 40 em 40 min a partir do começo de cada turno da grade de
-  // cada vendedor (Flávio 8h30, 9h10...; Breno 10h30, 11h10...).
+  // Sequência de intervalo em intervalo a partir do começo de cada turno da
+  // grade de cada vendedor (Flávio 8h30, 9h30...; Breno 10h30, 11h30...).
+  const sequencia = new Map<string, number[]>();
   for (const [v, grade] of grades) {
+    const seq: number[] = [];
     for (let i = 0; i < grade.length; i++) {
       if (i > 0 && grade[i] - grade[i - 1] <= BLOCO_MS) continue;
-      for (let ts = grade[i]; noExpediente(ts, v); ts += INTERVALO_MS) {
-        if (cabe(ts, v)) candidato(ts, v);
+      for (let ts = grade[i]; noExpediente(ts, v); ts += INTERVALO_MS(v)) {
+        if (cabe(ts, v)) {
+          candidato(ts, v);
+          seq.push(ts);
+        }
       }
     }
+    sequencia.set(v, seq);
   }
-  // 40 min antes ou depois de cada call já marcada (call marcada fora da
-  // sequência, como as de hora cheia de antes de 08/12, as do link do Max ou
-  // as que o time põe na mão), dentro da grade do mesmo vendedor.
+  // Um intervalo antes ou depois de cada call já marcada (call fora da
+  // sequência, como as do link do Max ou as que o time põe na mão), dentro da
+  // grade do mesmo vendedor. Só entra se nenhum horário livre da sequência
+  // ficar a menos de um intervalo dele: o Téo não oferece encaixe colado
+  // (Gusta 10/12: 20 min livres depois de cada call).
   for (const m of marcadas ?? []) {
     if (!m.vendedor || !grades.has(m.vendedor)) continue;
+    const v = m.vendedor;
     const t = new Date(m.inicio).getTime();
-    for (const ts of [t - INTERVALO_MS, t + INTERVALO_MS]) if (cabe(ts, m.vendedor)) candidato(ts, m.vendedor);
+    for (const ts of [t - INTERVALO_MS(v), t + INTERVALO_MS(v)]) {
+      if (!cabe(ts, v)) continue;
+      const colado = (sequencia.get(v) ?? []).some((s) => s !== ts && Math.abs(s - ts) < INTERVALO_MS(v) && !ocupado(s, v));
+      if (!colado) candidato(ts, v);
+    }
   }
   if (candidatos.size === 0) return [];
   // O mesmo horário pode vir da sequência e de uma call: vale uma vez só.
   const vistos = new Set<string>();
-  return livresCom(INTERVALO_MS, [...candidatos])
+  return livresCom([...candidatos])
     .sort((a, b) => new Date(a.h).getTime() - new Date(b.h).getTime())
     .filter((s) => (vistos.has(s.horario) ? false : (vistos.add(s.horario), true)))
     .map(({ horario, vendedor }) => ({ horario, vendedor }));
