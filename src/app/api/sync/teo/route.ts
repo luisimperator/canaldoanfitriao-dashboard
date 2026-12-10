@@ -1203,7 +1203,10 @@ async function horariosLivres(
     const res: { h: string; horario: string; vendedor: string }[] = [];
     for (const h of candidatos) {
       const ts = new Date(h).getTime();
-      const livres = vendedores.filter((v) => noExpediente(ts, v) && !ocupado(ts, v, folga));
+      // Só o vendedor cuja sequência (ou encaixe) gerou o horário: com grades
+      // diferentes, o 13h30 do Flávio não vai pro Breno (furaria a sequência dele).
+      const donos = candidatos_v.get(h);
+      const livres = vendedores.filter((v) => (donos?.has(v) ?? false) && !ocupado(ts, v, folga));
       if (livres.length === 0) continue;
       const [escolhido] = ordemDoDia(livres, (v) => carga.get(`${dia(h)}|${v}`) ?? 0, taxa);
       res.push({ h, horario: local(h), vendedor: escolhido });
@@ -1227,13 +1230,19 @@ async function horariosLivres(
   const cabe = (ts: number, v: string) =>
     ts > Date.now() + ANTECEDENCIA_MS && diaSP(ts) <= limite && noExpediente(ts, v);
   const candidatos = new Set<string>();
+  const candidatos_v = new Map<string, Set<string>>();
+  const candidato = (ts: number, v: string) => {
+    const iso = new Date(ts).toISOString();
+    candidatos.add(iso);
+    candidatos_v.set(iso, (candidatos_v.get(iso) ?? new Set<string>()).add(v));
+  };
   // Sequência de 40 em 40 min a partir do começo de cada turno da grade de
   // cada vendedor (Flávio 8h30, 9h10...; Breno 10h30, 11h10...).
   for (const [v, grade] of grades) {
     for (let i = 0; i < grade.length; i++) {
       if (i > 0 && grade[i] - grade[i - 1] <= BLOCO_MS) continue;
       for (let ts = grade[i]; noExpediente(ts, v); ts += INTERVALO_MS) {
-        if (cabe(ts, v)) candidatos.add(new Date(ts).toISOString());
+        if (cabe(ts, v)) candidato(ts, v);
       }
     }
   }
@@ -1243,7 +1252,7 @@ async function horariosLivres(
   for (const m of marcadas ?? []) {
     if (!m.vendedor || !grades.has(m.vendedor)) continue;
     const t = new Date(m.inicio).getTime();
-    for (const ts of [t - INTERVALO_MS, t + INTERVALO_MS]) if (cabe(ts, m.vendedor)) candidatos.add(new Date(ts).toISOString());
+    for (const ts of [t - INTERVALO_MS, t + INTERVALO_MS]) if (cabe(ts, m.vendedor)) candidato(ts, m.vendedor);
   }
   if (candidatos.size === 0) return [];
   // O mesmo horário pode vir da sequência e de uma call: vale uma vez só.
