@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { ocupadosDosVendedores, type Ocupado } from "@/lib/agenda-externa";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -122,6 +123,10 @@ interface Config {
     /** Minutos mínimos entre o início de duas calls do vendedor (padrão
      * INTERVALO_PADRAO_MIN). Muda sem deploy. */
     intervalo_min?: number | null;
+    /** Links .ics (endereço secreto iCal do Google Agenda) da agenda onde o
+     * vendedor marca call por conta própria: evento ocupado bloqueia o
+     * horário no Téo (Gusta, 10/12). Sem link = nada muda. */
+    agendas_ics?: string[] | null;
   }[] | null;
   /** Distância mínima entre calls do mesmo vendedor pra quem não tem a sua
    * (vendedores[].intervalo_min). Opcional: sem a coluna, vale o padrão. */
@@ -1185,14 +1190,24 @@ async function horariosLivres(
   const vendedores = especialista && time.includes(especialista) ? [especialista] : time;
   const limite = diaSP(Date.now() + HORIZONTE_DIAS * 86400_000);
   if (vendedores.length === 0) return [];
-  const [{ data: marcadas }, taxa] = await Promise.all([
+  const desde = Date.now() - 12 * 3600_000;
+  const [{ data: todasCalls }, taxa, externa] = await Promise.all([
     supabase
       .from("teo_calls")
-      .select("inicio, vendedor, contact_id")
-      .neq("status", "cancelada")
-      .gte("inicio", new Date(Date.now() - 12 * 3600_000).toISOString()),
+      .select("inicio, vendedor, contact_id, status")
+      .gte("inicio", new Date(desde).toISOString()),
     taxasDeFechamentoEmCall(supabase, time),
+    // Agenda própria do vendedor (links .ics em teo_config.vendedores[].agendas_ics).
+    ocupadosDosVendedores(
+      (cfg.vendedores ?? []).filter((v) => vendedores.includes(v.nome)),
+      desde,
+      Date.now() + (HORIZONTE_DIAS + 2) * 86400_000
+    ).catch((e) => ({ porVendedor: new Map<string, Ocupado[]>(), erros: [{ vendedor: "?", link: "?", erro: String(e) }] })),
   ]);
+  const marcadas = (todasCalls ?? []).filter((m) => m.status !== "cancelada");
+  if (externa.erros.length) {
+    await log(supabase, "agenda do vendedor falhou", { erros: externa.erros }).catch(() => null);
+  }
   // Entre o início de uma call e o da próxima do mesmo vendedor, intervaloDe()
   // (padrão 60 min: call de 40 + 20 livres; Gusta 10/12, ocupação de ~70%).
   // De 03/12 a 10/12 eram 40 min ("marcar um a cada 40 minutos"); até 08/12
@@ -1214,8 +1229,32 @@ async function horariosLivres(
     lista.push(new Date(m.inicio).getTime());
     inicios.set(m.vendedor, lista);
   }
+  // Compromissos da agenda própria do vendedor: a call do Téo (40 min) não
+  // pode começar a menos de um intervalo antes do compromisso nem antes de
+  // terminar o compromisso + o respiro (intervalo - 40 min). Evento que é a
+  // própria call do Téo (convite aceito, mesmo início de uma teo_calls do
+  // vendedor, cancelada ou não) fica de fora: quem manda nele é a teo_calls.
+  const iniciosTeo = new Map<string, number[]>();
+  for (const m of todasCalls ?? []) {
+    if (!m.vendedor) continue;
+    iniciosTeo.set(m.vendedor, [...(iniciosTeo.get(m.vendedor) ?? []), new Date(m.inicio).getTime()]);
+  }
+  const compromissos = new Map<string, Ocupado[]>();
+  for (const [v, evs] of externa.porVendedor) {
+    const doTeo = iniciosTeo.get(v) ?? [];
+    compromissos.set(
+      v,
+      evs.filter((e) => !doTeo.some((t) => Math.abs(t - e.ini) < 60_000))
+    );
+  }
+  const DURACAO_CALL_MS = 40 * 60_000;
+  const naAgendaDele = (ts: number, v: string) => {
+    const iv = INTERVALO_MS(v);
+    const respiro = Math.max(0, iv - DURACAO_CALL_MS);
+    return (compromissos.get(v) ?? []).some((e) => ts > e.ini - iv && ts < e.fim + respiro);
+  };
   const ocupado = (ts: number, v: string, folga = INTERVALO_MS(v)) =>
-    (inicios.get(v) ?? []).some((t) => Math.abs(t - ts) < folga);
+    (inicios.get(v) ?? []).some((t) => Math.abs(t - ts) < folga) || naAgendaDele(ts, v);
   // Calls de vendedores diferentes podem acontecer no mesmo horário (cada um
   // no seu computador): o Téo oferece os horários mais próximos, sem evitar
   // sobreposição. (De 04/11 a 12/11 ele preferia horário sem call de outro
