@@ -61,6 +61,8 @@ interface Conversa {
   black_passou_em?: string | null;
   black_vendedor?: string | null;
   black_retomou_em?: string | null;
+  /** Transferência pro Téo no Unnichat (migração 0186): o que o vendedor escreveu antes disso não devolve a conversa pra ele. */
+  transferido_teo_em?: string | null;
   /** Teste de venda direta: true = o Téo vende este lead até o fim, sem call. */
   venda_teo?: boolean | null;
   /** Cupom pedido "à equipe": o Téo volta com a condição em cupom_em. */
@@ -107,7 +109,7 @@ interface CupomPedido {
 }
 
 const CAMPOS_CONVERSA =
-  "contact_id, nome, telefone, estado, ultima_msg_tratada, respostas, ficha, template_em, criado_em, formulario, formulario_em, motivo_humano, followup_etapa, silencio_desde, followup_em, black_passou_em, black_vendedor, black_retomou_em, venda_teo, cupom_pendente, cupom_em, venda_direta_ate, erro, call_retorno_em";
+  "contact_id, nome, telefone, estado, ultima_msg_tratada, respostas, ficha, template_em, criado_em, formulario, formulario_em, motivo_humano, followup_etapa, silencio_desde, followup_em, black_passou_em, black_vendedor, black_retomou_em, transferido_teo_em, venda_teo, cupom_pendente, cupom_em, venda_direta_ate, erro, call_retorno_em";
 
 interface Config {
   ligado: boolean;
@@ -2544,7 +2546,7 @@ function quemDaNota(autor: string): string {
 
 function instrucaoDaNota(p: PedidoDaNota): string {
   return [
-    `[Instrução interna da equipe (nota de ${quemDaNota(p.autor)} no painel), o lead não vê: "${p.texto}"`,
+    `[Instrução interna da equipe (nota de ${quemDaNota(p.autor)}${/unnichat/i.test(p.autor) ? "" : " no painel"}), o lead não vê: "${p.texto}"`,
     "Faça isso agora: escreva a próxima mensagem pro lead seguindo a nota, no seu jeito de sempre e curta, considerando a conversa toda.",
     "Nunca cite a nota, a equipe, quem pediu nem que alguém mandou você escrever; não copie a nota pro lead, fale com ele.",
     "Preço, condição e link só os das suas regras e tabelas; se a nota pedir algo que só o time decide, siga as regras (passar_para_humano).",
@@ -2764,6 +2766,10 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
     // Black: o que o vendedor escreveu antes de o Téo retomar (ele parou de
     // responder) não devolve a conversa pra ele; só o que escrever depois.
     const retomouEm = c.black_retomou_em ? new Date(c.black_retomou_em).getTime() : 0;
+    // Transferência pro Téo no Unnichat (Gusta, 11/12): mesma ideia, o que o
+    // vendedor escreveu antes de transferir (ex.: "manda mensagem pro Téo") não
+    // devolve a conversa pra ele.
+    const transferiuEm = c.transferido_teo_em ? new Date(c.transferido_teo_em).getTime() : 0;
     // Primeira rodada depois de o Téo retomar uma conversa da Black (ele ainda
     // não mandou nada desde a retomada).
     const primeiraAposRetomada =
@@ -2773,7 +2779,7 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
       !pedido?.vacuo &&
       doVendedor &&
       Date.now() - new Date(doVendedor.date).getTime() < 48 * 3600_000 &&
-      new Date(doVendedor.date).getTime() > retomouEm &&
+      new Date(doVendedor.date).getTime() > Math.max(retomouEm, transferiuEm) &&
       (!ultimaApi || new Date(doVendedor.date).getTime() > new Date(ultimaApi.date).getTime())
     ) {
       await supabase
@@ -4373,6 +4379,164 @@ async function cobrirVacuoDoVendedor(supabase: SupabaseClient, cfg: Config): Pro
   return feitos;
 }
 
+// ---------- transferência pro Téo no Unnichat ----------
+// Gusta, 11/12 16h49 ("se transferiu pro teo tem um motivo né"; caso Viviane):
+// o vendedor transfere a conversa pro Téo no Unnichat e escreve ali o que quer
+// (nota interna ou mensagem). O Téo assume e age pela nota.
+// Como detecta: a API do Unnichat registra a transferência só como aviso da
+// plataforma "A conversa foi transferida por <quem transferiu>", sem dizer pra
+// quem. O destino vem do atendente atual (GET /contact/<id>/assign): só conta
+// se for o Téo (teo_config.atendente_id). Transferência pra outro vendedor
+// deixa o atendente = esse vendedor e não aciona nada.
+// Candidatos: conversas "humano" cujo lead escreveu nas últimas 24 h (eventos
+// do webhook) ou com call de ontem a amanhã, sem ler o histórico de todo mundo:
+// o histórico só é lido quando o atendente atual é o Téo.
+const TRANSFERIDA_POR = /^\s*A conversa foi transferida por (.+?)\s*\.?\s*$/i;
+const TRANSF_OLHA_MS = 24 * 3600_000;
+const TRANSF_NOTA_MS = 2 * 60_000;
+const TRANSF_POR_RODADA = 60;
+const SO_EMOJI_NO_COMECO = new RegExp("^\\s*\\p{Extended_Pictographic}", "u");
+
+async function assumirTransferencias(supabase: SupabaseClient, cfg: Config): Promise<string[]> {
+  if (!cfg.atendente_id) return [];
+  const agora = Date.now();
+  const desde = new Date(agora - TRANSF_OLHA_MS).toISOString();
+  const { data: eventos } = await supabase
+    .from("webhook_log")
+    .select("contato:body->contact->>id")
+    .eq("source", "unnichat")
+    .gte("created_at", desde)
+    .limit(8000);
+  const { data: callsPerto } = await supabase
+    .from("teo_calls")
+    .select("contact_id")
+    .gte("inicio", desde)
+    .lte("inicio", new Date(agora + TRANSF_OLHA_MS).toISOString());
+  const ids = [
+    ...new Set(
+      [
+        ...((eventos ?? []) as { contato: string | null }[]).map((e) => e.contato),
+        ...((callsPerto ?? []) as { contact_id: string | null }[]).map((c) => c.contact_id),
+      ].filter((x): x is string => Boolean(x))
+    ),
+  ];
+  if (!ids.length) return [];
+  const candidatos: Pick<Conversa, "contact_id" | "nome" | "telefone" | "transferido_teo_em">[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await supabase
+      .from("teo_conversas")
+      .select("contact_id, nome, telefone, transferido_teo_em")
+      .eq("estado", "humano")
+      .eq("ativo", true)
+      .in("contact_id", ids.slice(i, i + 200));
+    candidatos.push(...((data ?? []) as typeof candidatos));
+  }
+  const feitos: string[] = [];
+  for (const p of candidatos.slice(0, TRANSF_POR_RODADA)) {
+    const r = await unnichat(supabase, "GET", `/contact/${p.contact_id}/assign`).catch(() => null);
+    const dono = (r?.body as { data?: { id?: string; name?: string } | null } | null)?.data ?? null;
+    if (r?.status !== 200 || dono?.id !== cfg.atendente_id) continue;
+    const msgs = await historico(supabase, p.contact_id).catch(() => null);
+    if (!msgs) continue;
+    const transf = [...msgs]
+      .reverse()
+      .find((m) => m.senderBy === "platform" && TRANSFERIDA_POR.test(m.message ?? ""));
+    if (!transf) continue;
+    const t = new Date(transf.date).getTime();
+    if (agora - t > TRANSF_OLHA_MS) continue;
+    if (p.transferido_teo_em && t <= new Date(p.transferido_teo_em).getTime()) continue;
+    const quem = (TRANSFERIDA_POR.exec(transf.message ?? "")?.[1] ?? "").trim();
+    if (!quem) continue;
+    // Quem transferiu logado na conta do próprio Téo (a do Fernando) é a equipe.
+    const pelaContaDoTeo = Boolean(dono?.name && semAcento(quem) === semAcento(dono.name));
+    // O Téo já escreveu depois da transferência: já foi tratada.
+    if (msgs.some((m) => m.senderBy === "user" && m.origin === "unniApi" && m.type !== "note" && new Date(m.date).getTime() > t))
+      continue;
+    const time = cfg.vendedores ?? [];
+    const vendedor = pelaContaDoTeo
+      ? "a equipe"
+      : (time.find((v) => semAcento(v.nome) === semAcento(quem))?.nome ??
+        time.find((v) => semAcento(quem).startsWith(semAcento(primeiroNomeVendedor(v.nome))))?.nome ??
+        quem);
+    // O que o vendedor escreveu junto da transferência (nota interna ou
+    // mensagem, até 2 min antes ou depois), sem os avisos automáticos (🤖📅📞).
+    const escritas = msgs.filter(
+      (m) =>
+        m.senderBy === "user" &&
+        !m.origin &&
+        (m.type === "note" || m.type === "message") &&
+        Math.abs(new Date(m.date).getTime() - t) <= TRANSF_NOTA_MS &&
+        (m.message ?? "").trim() &&
+        !SO_EMOJI_NO_COMECO.test(m.message ?? "")
+    );
+    const doVendedorTexto = escritas
+      .map((m) => (m.type === "note" ? m.message!.trim() : `(mensagem que ${pelaContaDoTeo ? "a equipe" : primeiroNomeVendedor(vendedor)} mandou pro lead) ${m.message!.trim()}`))
+      .join("\n");
+    // Última call do lead (contexto e com quem remarcar).
+    const { data: ultimaCall } = await supabase
+      .from("teo_calls")
+      .select("inicio, vendedor, status, presenca, presenca_nota")
+      .eq("contact_id", p.contact_id)
+      .neq("status", "diagnostico")
+      .order("inicio", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const call = ultimaCall as { inicio: string; vendedor: string | null; status: string | null; presenca: string | null; presenca_nota: string | null } | null;
+    const vendCall = call?.vendedor ?? (pelaContaDoTeo ? "o mesmo especialista com quem ele já falou" : vendedor);
+    let ctxCall = "Sem call registrada no Téo pra este lead.";
+    if (call) {
+      const [dia, hora] = local(call.inicio).split("T");
+      const passou = new Date(call.inicio).getTime() < agora;
+      const situacao =
+        call.status === "cancelada"
+          ? "cancelada"
+          : call.presenca === "realizada"
+            ? "aconteceu"
+            : call.presenca
+              ? call.presenca
+              : passou
+                ? "sem registro de que aconteceu (provável falta)"
+                : "ainda vai acontecer";
+      ctxCall = `Última call: ${dia.slice(8, 10)}/${dia.slice(5, 7)} às ${hora} com ${call.vendedor ?? "?"}, ${situacao}${call.presenca_nota ? ` (${call.presenca_nota.slice(0, 200)})` : ""}.`;
+    }
+    const hora = local(transf.date).slice(11, 16);
+    const texto = doVendedorTexto
+      ? `${doVendedorTexto}\n\n(${pelaContaDoTeo ? "A equipe" : vendedor} transferiu a conversa pra você no Unnichat às ${hora}. ${ctxCall} Se for remarcar, é com ${vendCall}, pelo marcar_call; não cobre a falta.)`
+      : `${pelaContaDoTeo ? "A equipe" : `O ${primeiroNomeVendedor(vendedor)}`} devolveu a conversa pra você. Leia o histórico e retome: se o lead faltou ou pediu pra remarcar, ofereça 2-3 horários livres com o MESMO vendedor (${vendCall}) e marque com marcar_call; não cobre a falta. (Transferiu no Unnichat às ${hora}. ${ctxCall})`;
+    const ultimaEscrita = Math.max(t, ...escritas.map((m) => new Date(m.date).getTime()));
+    const { data: pegou } = await supabase
+      .from("teo_conversas")
+      .update({
+        estado: "em_conversa",
+        motivo_humano: null,
+        transferido_teo_em: new Date(ultimaEscrita).toISOString(),
+        proxima_checagem: null,
+        atualizado_em: new Date().toISOString(),
+      })
+      .eq("contact_id", p.contact_id)
+      .eq("estado", "humano")
+      .select("contact_id");
+    if (!pegou?.length) continue;
+    const { error } = await supabase.from("teo_notas").insert({
+      contact_id: p.contact_id,
+      telefone: p.telefone,
+      tipo: "agir",
+      texto: texto.slice(0, 3900),
+      autor: `${pelaContaDoTeo ? "Equipe" : vendedor} (transferiu no Unnichat)`,
+    });
+    await log(supabase, "transferência pro Téo", {
+      contact_id: p.contact_id,
+      nome: p.nome,
+      vendedor,
+      transferida_em: transf.date,
+      com_texto: Boolean(doVendedorTexto),
+      erro_nota: error?.message ?? null,
+    });
+    feitos.push(`transferida pro Téo ${p.nome} (${primeiroNomeVendedor(vendedor)})`);
+  }
+  return feitos;
+}
+
 async function rodar() {
   const supabase = getSupabaseAdmin();
   if (!supabase) return NextResponse.json({ error: "Supabase não configurado." }, { status: 501 });
@@ -4397,6 +4561,12 @@ async function rodar() {
     return [] as string[];
   });
   const tags = await marcarTag(supabase, cfg as Config);
+  // Vendedor transferiu a conversa pro Téo no Unnichat (Gusta, 11/12): vira
+  // nota "agir" antes das notas, pra o Téo agir já nesta rodada.
+  const transferencias = await assumirTransferencias(supabase, cfg as Config).catch(async (e) => {
+    await log(supabase, "erro", { erro: `transferência pro Téo: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500) });
+    return [] as string[];
+  });
   // Notas da equipe (WhatsApp do Téo no painel) antes da fila: "Agir agora"
   // roda já nesta rodada.
   const notas = await cuidarDasNotas(supabase, cfg as Config).catch(async (e) => {
@@ -4438,7 +4608,7 @@ async function rodar() {
   }
   await Promise.all(Array.from({ length: PARALELO }, () => pista()));
 
-  return NextResponse.json({ ok: true, calls, black, inscritos, varredura, adz, tags, notas, vacuo, resultado, ms: Date.now() - inicio });
+  return NextResponse.json({ ok: true, calls, black, inscritos, varredura, adz, tags, transferencias, notas, vacuo, resultado, ms: Date.now() - inicio });
 }
 
 // Agendamento pelo Max (Fernando, 04/12: "se for pra mandar, sugere call e
