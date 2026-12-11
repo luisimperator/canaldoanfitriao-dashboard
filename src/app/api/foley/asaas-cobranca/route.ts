@@ -80,6 +80,31 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: r.ok, status: r.status, pagamento: r.data });
   }
 
+  // { acao: "linkCartao", nome, descricao?, valor, parcelasMax?, diasValidade? } -> link de pagamento
+  // avulso só no CARTÃO (só com ok de sócio; Fernando 11/12: Ana/Espanha A5E 2.997).
+  if (acao === "linkCartao") {
+    const valor = Number(b.valor);
+    if (!(valor > 0) || !b.nome) return NextResponse.json({ ok: false, erro: "faltam nome/valor" }, { status: 400 });
+    const r = await asaas("POST", "/paymentLinks", {
+      name: String(b.nome).slice(0, 100),
+      description: b.descricao ? String(b.descricao).slice(0, 500) : undefined,
+      value: valor,
+      billingType: "CREDIT_CARD",
+      chargeType: Number(b.parcelasMax ?? 1) > 1 ? "INSTALLMENT" : "DETACHED",
+      maxInstallmentCount: Number(b.parcelasMax ?? 1) > 1 ? Number(b.parcelasMax) : undefined,
+      dueDateLimitDays: Number(b.diasValidade ?? 3),
+      notificationEnabled: false,
+    });
+    return NextResponse.json({ ok: r.ok, status: r.status, link: r.data });
+  }
+
+  if (acao === "consultaLink") {
+    const id = String(b.linkId ?? "");
+    const l = await asaas("GET", `/paymentLinks/${id}`);
+    const p = await asaas("GET", `/payments?paymentLink=${id}&limit=20`);
+    return NextResponse.json({ ok: l.ok, link: l.data, pagamentos: p.data });
+  }
+
   if (acao === "encargos") {
     // { acao: "encargos", paymentId, multaPct, jurosMesPct } -> multa (%) e juros ao mês (%) de atraso numa parcela
     const r = await asaas("PUT", `/payments/${String(b.paymentId)}`, {
