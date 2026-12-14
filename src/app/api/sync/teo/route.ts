@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ocupadosDosVendedores, type Ocupado } from "@/lib/agenda-externa";
+import { ocupadosDosVendedores, ocupadosOutlook, type Ocupado } from "@/lib/agenda-externa";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -1206,6 +1206,26 @@ async function horariosLivres(
       Date.now() + (HORIZONTE_DIAS + 2) * 86400_000
     ).catch((e) => ({ porVendedor: new Map<string, Ocupado[]>(), erros: [{ vendedor: "?", link: "?", erro: String(e) }] })),
   ]);
+  // Agenda Outlook do vendedor (mesmo Microsoft 365 do organizador): ocupado/livre
+  // pelo getSchedule, sem link (Gusta/Flávio, 14/12). Junta com os .ics.
+  const daEquipe = (cfg.vendedores ?? []).filter((v) => vendedores.includes(v.nome) && v.email);
+  if (cfg.teams_organizador && daEquipe.length) {
+    const tk = await graphToken(supabase, cfg).catch(() => null);
+    if (tk?.ok) {
+      const ms = await ocupadosOutlook(
+        tk.auth,
+        cfg.teams_organizador,
+        daEquipe.map((v) => v.email),
+        desde,
+        Date.now() + (HORIZONTE_DIAS + 2) * 86400_000
+      ).catch((e) => ({ porEmail: new Map<string, Ocupado[]>(), erro: String(e) }));
+      for (const v of daEquipe) {
+        const evs = ms.porEmail.get(v.email.trim().toLowerCase());
+        if (evs?.length) externa.porVendedor.set(v.nome, [...(externa.porVendedor.get(v.nome) ?? []), ...evs]);
+      }
+      if (ms.erro) externa.erros.push({ vendedor: "Outlook", link: "getSchedule", erro: ms.erro });
+    }
+  }
   const marcadas = (todasCalls ?? []).filter((m) => m.status !== "cancelada");
   if (externa.erros.length) {
     await log(supabase, "agenda do vendedor falhou", { erros: externa.erros }).catch(() => null);

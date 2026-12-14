@@ -382,3 +382,80 @@ export async function ocupadosDosVendedores(
 function esconder(link: string): string {
   return link.replace(/(private-)[0-9a-f]+/i, "$1***").slice(0, 90);
 }
+
+// ---------- agenda Outlook (Microsoft 365) pelo ocupado/livre ----------
+// (Gusta/Flávio, 14/12: a agenda dos vendedores é a do Outlook da Pitacus, o
+// mesmo Microsoft 365 do anfitriao@.) O app do Canal não lê o calendário de
+// outra caixa (política de acesso do tenant), mas o getSchedule pelo
+// organizador devolve o ocupado/livre de qualquer pessoa do tenant, sem link
+// nenhum. Entra como "ocupado" tudo que não é "free" (busy, tentative, oof,
+// workingElsewhere). O convite da própria call do Téo também aparece aqui; quem
+// chama tira pelo mesmo início, como no .ics. Cache de 2 min, timeout de 5 s:
+// falhou, o Téo segue sem (nunca derruba a agenda).
+
+const CACHE_OUTLOOK_MS = 2 * 60_000;
+const cacheOutlook = new Map<string, { em: number; porEmail: Map<string, Ocupado[]> | null; erro: string | null }>();
+
+export async function ocupadosOutlook(
+  auth: Record<string, string>,
+  organizador: string,
+  emails: string[],
+  de: number,
+  ate: number
+): Promise<{ porEmail: Map<string, Ocupado[]>; erro: string | null }> {
+  const lista = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))].sort();
+  if (!lista.length) return { porEmail: new Map(), erro: null };
+  const chave = lista.join(",");
+  const agora = Date.now();
+  const c = cacheOutlook.get(chave);
+  const filtrar = (m: Map<string, Ocupado[]>) =>
+    new Map([...m].map(([k, v]) => [k, v.filter((e) => e.fim > de && e.ini < ate)] as [string, Ocupado[]]));
+  if (c && agora - c.em < CACHE_OUTLOOK_MS) return { porEmail: c.porEmail ? filtrar(c.porEmail) : new Map(), erro: c.porEmail ? null : c.erro };
+  const janelaDe = agora - 86400_000;
+  const janelaAte = agora + 8 * 86400_000;
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 19);
+  let porEmail: Map<string, Ocupado[]> | null = null;
+  let erro: string | null = null;
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    const r = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(organizador)}/calendar/getSchedule`, {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        schedules: lista,
+        startTime: { dateTime: iso(janelaDe), timeZone: "UTC" },
+        endTime: { dateTime: iso(janelaAte), timeZone: "UTC" },
+        availabilityViewInterval: 15,
+      }),
+      signal: ctrl.signal,
+      cache: "no-store",
+    });
+    const j = (await r.json().catch(() => null)) as {
+      value?: { scheduleId: string; error?: { message?: string } | null; scheduleItems?: { status: string; subject?: string; start: { dateTime: string }; end: { dateTime: string } }[] }[];
+    } | null;
+    if (!r.ok || !j?.value) throw new Error(`getSchedule HTTP ${r.status}`);
+    porEmail = new Map();
+    const erros: string[] = [];
+    for (const s of j.value) {
+      if (s.error) erros.push(`${s.scheduleId}: ${s.error.message ?? "erro"}`);
+      const evs: Ocupado[] = [];
+      for (const i of s.scheduleItems ?? []) {
+        if (String(i.status).toLowerCase() === "free") continue;
+        const ini = Date.parse(`${i.start.dateTime.slice(0, 19)}Z`);
+        const fim = Date.parse(`${i.end.dateTime.slice(0, 19)}Z`);
+        if (!Number.isFinite(ini) || !Number.isFinite(fim) || fim <= ini) continue;
+        if (fim - ini >= 20 * 3600_000) continue; // dia inteiro
+        evs.push({ ini, fim, titulo: (i.subject ?? "Outlook").slice(0, 80) });
+      }
+      porEmail.set(s.scheduleId.toLowerCase(), evs);
+    }
+    if (erros.length) erro = erros.join("; ");
+  } catch (e) {
+    erro = e instanceof Error ? (e.name === "AbortError" ? "timeout" : e.message) : String(e);
+  } finally {
+    clearTimeout(t);
+  }
+  cacheOutlook.set(chave, { em: agora, porEmail, erro });
+  return { porEmail: porEmail ? filtrar(porEmail) : new Map(), erro };
+}
