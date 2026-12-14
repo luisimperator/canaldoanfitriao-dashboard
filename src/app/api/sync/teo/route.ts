@@ -1274,7 +1274,9 @@ async function horariosLivres(
   const naAgendaDele = (ts: number, v: string) => {
     const iv = INTERVALO_MS(v);
     const respiro = Math.max(0, iv - DURACAO_CALL_MS);
-    return (compromissos.get(v) ?? []).some((e) => ts > e.ini - iv && ts < e.fim + respiro);
+    return (compromissos.get(v) ?? []).some((e) =>
+      e.exato ? ts < e.fim && ts + DURACAO_CALL_MS > e.ini : ts > e.ini - iv && ts < e.fim + respiro
+    );
   };
   const ocupado = (ts: number, v: string, folga = INTERVALO_MS(v)) =>
     (inicios.get(v) ?? []).some((t) => Math.abs(t - ts) < folga) || naAgendaDele(ts, v);

@@ -14,7 +14,9 @@
 // - cache de 5 min por link e timeout de 5 s: se o link falhar, o Téo segue
 //   sem ele (nunca derruba a agenda) e quem chama registra no log.
 
-export type Ocupado = { ini: number; fim: number; titulo: string };
+// exato: só bloqueia o horário se a call (40 min) encostar no compromisso
+// (Outlook, onde a daily das 17h já mora: a call das 16h10 e a das 17h40 cabem).
+export type Ocupado = { ini: number; fim: number; titulo: string; exato?: boolean };
 
 const CACHE_MS = 5 * 60_000;
 const TIMEOUT_MS = 5_000;
@@ -446,7 +448,7 @@ export async function ocupadosOutlook(
         const fim = Date.parse(`${i.end.dateTime.slice(0, 19)}Z`);
         if (!Number.isFinite(ini) || !Number.isFinite(fim) || fim <= ini) continue;
         if (fim - ini >= 20 * 3600_000) continue; // dia inteiro
-        evs.push({ ini, fim, titulo: (i.subject ?? "Outlook").slice(0, 80) });
+        evs.push({ ini, fim, titulo: (i.subject ?? "Outlook").slice(0, 80), exato: true });
       }
       porEmail.set(s.scheduleId.toLowerCase(), evs);
     }
