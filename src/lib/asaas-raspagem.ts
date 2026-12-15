@@ -101,7 +101,8 @@ export function limitesRaspagem(): { colchao: number; piso: number } {
  */
 export async function runRaspagem(trigger: string): Promise<RaspagemResult> {
   const t0 = Date.now();
-  const { colchao, piso } = limitesRaspagem();
+  const { colchao: colchaoEnv, piso } = limitesRaspagem();
+  let colchao = colchaoEnv;
   const admin = getSupabaseAdmin();
 
   const registrar = async (r: RaspagemResult) => {
@@ -173,6 +174,22 @@ export async function runRaspagem(trigger: string): Promise<RaspagemResult> {
     }
 
     const saldo = await fetchAsaasBalance(cfg);
+
+    // Regra do Fernando (14/12/2026): o Asaas guarda 100% do que foi pago nos
+    // últimos 15 dias (janela da garantia de 14 dias), pra ter saldo pra
+    // reembolso. Só raspa o que passar disso. Se não der pra calcular, não raspa.
+    {
+      if (!admin) throw new Error("sem Supabase pra calcular a reserva de 15 dias");
+      const desde = new Date(Date.now() - 15 * 86_400_000 - 3 * 3_600_000).toISOString().slice(0, 10);
+      const { data: pagos, error } = await admin
+        .from("asaas_cobrancas")
+        .select("valor")
+        .in("status", ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"])
+        .gte("payment_date", desde);
+      if (error) throw new Error(`reserva de 15 dias: ${error.message}`);
+      const reserva15 = (pagos ?? []).reduce((s, p) => s + (Number((p as { valor: unknown }).valor) || 0), 0);
+      colchao = Math.max(colchaoEnv, Math.ceil(reserva15 * 100) / 100);
+    }
     // Arredonda PRA BAIXO nos centavos: nunca deixa menos que o colchão por
     // erro de ponto flutuante.
     const valor = Math.floor((saldo - colchao) * 100) / 100;
