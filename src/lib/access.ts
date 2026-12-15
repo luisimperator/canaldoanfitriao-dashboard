@@ -26,6 +26,7 @@ export const TABS: TabDef[] = [
   { href: "/whatsapp-max", label: "WhatsApp do Max", icon: "🤖", section: "Comercial" },
   { href: "/vendas", label: "Vendas & time", icon: "▲", section: "Comercial" },
   { href: "/entrega-tmb", label: "Entrega TMB", icon: "📦", section: "Comercial" },
+  { href: "/entrega-asaas", label: "Entrega Asaas", icon: "📦", section: "Comercial" },
   { href: "/origem", label: "Origem dos leads", icon: "◆", section: "Aquisição" },
   { href: "/links", label: "Links & QR", icon: "🔗", section: "Aquisição" },
   { href: "/cac", label: "CAC / ROAS", icon: "↗", section: "Aquisição" },
