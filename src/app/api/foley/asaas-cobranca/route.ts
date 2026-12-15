@@ -67,6 +67,17 @@ export async function POST(req: NextRequest) {
   const b = (await req.json().catch(() => ({}))) as Json;
   const acao = String(b.acao ?? "");
 
+  if (acao === "fiscal") {
+    // { acao: "fiscal" } -> só leitura: configuração de nota fiscal da conta + últimas notas
+    const [info, opcoes, servicos, notas] = await Promise.all([
+      asaas("GET", "/fiscalInfo"),
+      asaas("GET", "/fiscalInfo/municipalOptions"),
+      asaas("GET", "/fiscalInfo/services?limit=50"),
+      asaas("GET", "/invoices?limit=20"),
+    ]);
+    return NextResponse.json({ ok: true, info, opcoes, servicos, notas });
+  }
+
   if (acao === "consulta") {
     const doc = soDigitos(b.cpfCnpj);
     const c = await asaas("GET", `/customers?cpfCnpj=${doc}`);
