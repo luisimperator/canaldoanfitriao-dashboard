@@ -13,6 +13,7 @@ import { getAsaasConfig } from "@/lib/integrations/asaas";
 //     -> acha/cria o cliente, liga TODAS as notificações (e-mail, SMS, WhatsApp, ligação),
 //        cria o parcelamento em BOLETO e passa parcela de sábado/domingo pra segunda.
 //   { "acao": "vencimento", "paymentId": "pay_...", "dueDate": "AAAA-MM-DD" }
+//   { "acao": "fiscal" } / { "acao": "fiscalConfig", "campos": {...} } / { "acao": "notaPrevia", "paymentId": "pay_...", ... }
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +77,79 @@ export async function POST(req: NextRequest) {
       asaas("GET", "/invoices?limit=20"),
     ]);
     return NextResponse.json({ ok: true, info, opcoes, servicos, notas });
+  }
+
+  if (acao === "fiscalConfig") {
+    // { acao: "fiscalConfig", campos: { municipalInscription, simpleNationalType, cnae, nbsCode,
+    //   nationalPortalTaxCalculationRegime, specialTaxRegime, rpsSerie, rpsNumber, email, ... } }
+    // -> POST /fiscalInfo (multipart). Credenciais (senha, token, certificado, usuário) NUNCA vão
+    //    por aqui, pra não sobrescrever o que já está gravado. O e-mail (obrigatório) vem do que já
+    //    está gravado se não for informado. Não liga o Portal Nacional (isso apaga credenciais).
+    const permitidos = [
+      "email", "municipalInscription", "simplesNacional", "simpleNationalType", "simpleNationalIbsCbsTaxRegime",
+      "culturalProjectsPromoter", "cnae", "specialTaxRegime", "serviceListItem", "nbsCode", "rpsSerie",
+      "rpsNumber", "loteNumber", "nationalPortalTaxCalculationRegime", "serviceProvisionCityDefaultType",
+    ];
+    const campos = (b.campos ?? {}) as Json;
+    const recusados = Object.keys(campos).filter((k) => !permitidos.includes(k));
+    if (recusados.length) return NextResponse.json({ ok: false, erro: "campos não permitidos", recusados }, { status: 400 });
+    const atual = await asaas("GET", "/fiscalInfo");
+    const form = new FormData();
+    if (campos.email === undefined && atual.data.email) form.append("email", String(atual.data.email));
+    for (const [k, v] of Object.entries(campos)) if (v !== undefined && v !== null) form.append(k, String(v));
+    const cfg = getAsaasConfig();
+    if (!cfg) return NextResponse.json({ ok: false, erro: "Asaas não configurado" }, { status: 500 });
+    const res = await fetch(`${cfg.baseUrl}/fiscalInfo`, {
+      method: "POST",
+      headers: { access_token: cfg.apiKey, Accept: "application/json", "User-Agent": "painel-cda" },
+      body: form,
+      cache: "no-store",
+    });
+    const text = await res.text();
+    let data: Json = {};
+    try {
+      data = JSON.parse(text) as Json;
+    } catch {
+      data = { corpo: text.slice(0, 500) };
+    }
+    const depois = await asaas("GET", "/fiscalInfo");
+    return NextResponse.json({ ok: res.ok, status: res.status, resposta: data, antes: atual.data, depois: depois.data });
+  }
+
+  if (acao === "notaPrevia") {
+    // { acao: "notaPrevia", paymentId, serviceDescription, municipalServiceCode, municipalServiceName,
+    //   federalServiceTaxCode?, nbsCode?, iss?, effectiveDate?, observations? }
+    // -> NÃO cria nada: lê a cobrança e o cliente e devolve o corpo que iria pro POST /invoices.
+    const p = await asaas("GET", `/payments/${String(b.paymentId)}`);
+    if (!p.ok) return NextResponse.json({ ok: false, status: p.status, erro: p.data }, { status: 400 });
+    const c = await asaas("GET", `/customers/${String(p.data.customer)}`);
+    const corpo: Json = {
+      payment: p.data.id,
+      serviceDescription: String(b.serviceDescription ?? p.data.description ?? ""),
+      observations: String(b.observations ?? ""),
+      value: p.data.value,
+      deductions: 0,
+      effectiveDate: String(b.effectiveDate ?? new Date().toISOString().slice(0, 10)),
+      municipalServiceCode: b.municipalServiceCode,
+      municipalServiceName: b.municipalServiceName,
+      ...(b.federalServiceTaxCode ? { federalServiceTaxCode: b.federalServiceTaxCode } : {}),
+      taxes: {
+        retainIss: false,
+        iss: Number(b.iss ?? 0),
+        pis: 0,
+        cofins: 0,
+        csll: 0,
+        inss: 0,
+        ir: 0,
+        ...(b.nbsCode ? { nbsCode: String(b.nbsCode) } : {}),
+      },
+    };
+    return NextResponse.json({
+      ok: true,
+      previa: corpo,
+      cobranca: { id: p.data.id, valor: p.data.value, status: p.data.status, pagoEm: p.data.paymentDate ?? p.data.clientPaymentDate, forma: p.data.billingType, descricao: p.data.description, parcela: p.data.installmentNumber },
+      tomador: c.ok ? { id: c.data.id, nome: c.data.name, cpfCnpj: c.data.cpfCnpj, email: c.data.email, endereco: c.data.address, numero: c.data.addressNumber, complemento: c.data.complement, bairro: c.data.province, cep: c.data.postalCode, cidade: c.data.cityName, uf: c.data.state } : c.data,
+    });
   }
 
   if (acao === "consulta") {
