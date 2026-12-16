@@ -183,6 +183,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: r.ok, status: r.status, link: r.data });
   }
 
+  // { acao: "cancelarParcelamento", installmentId } -> apaga o carnê inteiro (DELETE /installments/{id}),
+  // só se nenhuma parcela foi paga (carnê emitido errado; Gusta 16/12).
+  if (acao === "cancelarParcelamento") {
+    const id = String(b.installmentId ?? "");
+    if (!id) return NextResponse.json({ ok: false, erro: "falta installmentId" }, { status: 400 });
+    const p = await asaas("GET", `/installments/${id}/payments?limit=100`);
+    const parcelas = ((p.data.data as Json[] | undefined) ?? []);
+    const pagas = parcelas.filter((x) => !["PENDING", "OVERDUE"].includes(String(x.status)));
+    if (!p.ok || pagas.length) return NextResponse.json({ ok: false, erro: "tem parcela paga ou erro na consulta", pagas, consulta: p.data }, { status: 409 });
+    const r = await asaas("DELETE", `/installments/${id}`);
+    const depois = await asaas("GET", `/installments/${id}/payments?limit=100`);
+    return NextResponse.json({ ok: r.ok, status: r.status, resultado: r.data, parcelasAntes: parcelas.length, depois: depois.data });
+  }
+
   if (acao === "consultaLink") {
     const id = String(b.linkId ?? "");
     const l = await asaas("GET", `/paymentLinks/${id}`);
