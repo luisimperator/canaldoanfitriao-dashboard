@@ -20,7 +20,8 @@ export interface DiaCalls {
 
 // Cores em globals.css (--calls-*): verde (comprou) × azul × vermelho passam
 // no teste de daltonismo na ordem da pilha; cinza = ainda sem resultado;
-// agendada = só o contorno. Quem comprou também vai escrito em cima da barra.
+// agendada = só o contorno. Quem comprou vai escrito em cima da barra quando
+// cabe; senão vai o total do dia e os nomes ficam na lista embaixo.
 const SERIES = [
   { key: "compraram", nome: "Aconteceram e compraram", cor: "var(--calls-comprou)" },
   { key: "aconteceram", nome: "Aconteceram", cor: "var(--calls-ok)" },
@@ -103,33 +104,63 @@ function DicaDia({
 
 const curto = (v: number) =>
   v >= 1000 ? `R$ ${(v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : `R$ ${Math.round(v)}`;
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const primeiro = (n: string) => n.trim().split(/\s+/)[0] ?? n;
+const rotuloNome = (c: { nome: string; valor: number }) => `${primeiro(c.nome)} · ${curto(c.valor)}`;
+const somaDia = (d: DiaCalls) => d.compradores.reduce((s, c) => s + c.valor, 0);
+
+// Largura aproximada do texto em negrito (média por caractere): serve pra
+// decidir se o rótulo cabe na fatia do dia sem invadir o vizinho.
+const larguraTexto = (s: string, px: number) => s.length * px * 0.55;
+const MARGEM = { top: 8, right: 24, bottom: 0, left: -24 };
+const EIXO_Y = 60; // largura padrão do YAxis no Recharts
+
+// O que vai escrito em cima da barra de cada dia, do mais completo pro mais
+// curto: "nomes" (um por linha), "total" (soma do dia) ou "nada" quando nem
+// isso cabe. O que não couber vai na lista embaixo do gráfico.
+type Modo = "nomes" | "total" | "nada";
+
+function modosPorDia(data: DiaCalls[], largura: number): Map<string, Modo> {
+  const fatia = largura > 0 && data.length ? (largura - EIXO_Y - MARGEM.left - MARGEM.right) / data.length : 0;
+  const modos = new Map<string, Modo>();
+  for (const d of data) {
+    if (!d.compradores.length) continue;
+    const maiorNome = Math.max(...d.compradores.map((c) => larguraTexto(rotuloNome(c), 11)));
+    if (fatia >= maiorNome + 6) modos.set(d.dia, "nomes");
+    else if (fatia >= larguraTexto(curto(somaDia(d)), 10) + 4) modos.set(d.dia, "total");
+    else modos.set(d.dia, "nada");
+  }
+  return modos;
+}
 
 // Escreve quem comprou acima da pilha do dia. O rótulo vem na barra verde (a
 // de baixo), então calcula o topo da pilha pela altura de 1 call.
-function rotuloCompradores(data: DiaCalls[]) {
+function rotuloCompradores(data: DiaCalls[], modos: Map<string, Modo>) {
   // O Recharts pula os rótulos de valor zero, então o índice não serve: o
   // rótulo usa o dia (dataKey="dia") pra achar a linha.
   function Rotulo(props: { x?: number | string; y?: number | string; width?: number | string; height?: number | string; value?: unknown }) {
     const d = data.find((x) => x.dia === props.value) ?? null;
     const x = Number(props.x ?? 0), y = Number(props.y ?? 0), w = Number(props.width ?? 0), h = Number(props.height ?? 0);
     if (!d || !d.compraram || !h) return null;
+    const modo = modos.get(d.dia) ?? "nada";
+    if (modo === "nada") return null;
     const porCall = h / d.compraram;
     const total = d.compraram + d.aconteceram + d.faltas + d.semResultado + d.agendadas;
     const topo = y + h - total * porCall;
+    const textos = modo === "nomes" ? d.compradores.map(rotuloNome) : [curto(somaDia(d))];
     return (
       <g>
-        {d.compradores.map((c, i) => (
+        {textos.map((t, i) => (
           <text
             key={i}
             x={x + w / 2}
-            y={topo - 8 - (d.compradores.length - 1 - i) * 14}
+            y={topo - 8 - (textos.length - 1 - i) * 14}
             textAnchor="middle"
-            fontSize={11}
+            fontSize={modo === "nomes" ? 11 : 10}
             fontWeight={700}
             fill="var(--calls-comprou)"
           >
-            {`${primeiro(c.nome)} · ${curto(c.valor)}`}
+            {t}
           </text>
         ))}
       </g>
@@ -138,22 +169,63 @@ function rotuloCompradores(data: DiaCalls[]) {
   return Rotulo;
 }
 
+// Lista de quem comprou, do dia mais recente pro mais antigo: aparece quando
+// algum nome não coube em cima da barra (no celular ou em períodos longos).
+function ListaCompradores({ data }: { data: DiaCalls[] }) {
+  const dias = data.filter((d) => d.compradores.length).reverse();
+  const vendas = dias.reduce((s, d) => s + d.compradores.length, 0);
+  return (
+    <details className="mt-3 text-xs">
+      <summary className="cursor-pointer select-none text-slate-500 dark:text-zinc-400">
+        Quem comprou em cada dia ({vendas} {vendas === 1 ? "venda" : "vendas"})
+      </summary>
+      <ul className="mt-2 space-y-1.5">
+        {dias.map((d) => (
+          <li key={d.dia} className="flex gap-3">
+            <span className="w-16 shrink-0 tabular-nums text-slate-500 dark:text-zinc-400">{d.rotulo}</span>
+            <span className="text-slate-700 dark:text-zinc-300">
+              {d.compradores.map((c, i) => (
+                <span key={i} className="whitespace-nowrap">
+                  {i > 0 && <span className="text-slate-300 dark:text-zinc-600"> · </span>}
+                  {c.nome}{" "}
+                  <span className="font-semibold tabular-nums" style={{ color: "var(--calls-comprou)" }}>
+                    {brl(c.valor)}
+                  </span>
+                </span>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 export function CallsPorDiaChart({ data }: { data: DiaCalls[] }) {
-  const linhas = Math.max(0, ...data.map((d) => d.compradores.length));
+  const [largura, setLargura] = useState(0);
+  const modos = modosPorDia(data, largura);
+  const linhas = Math.max(
+    0,
+    ...data.map((d) => {
+      const m = modos.get(d.dia);
+      return m === "nomes" ? d.compradores.length : m === "total" ? 1 : 0;
+    }),
+  );
+  const faltouNome = [...modos.values()].some((m) => m !== "nomes");
   const temAgendadas = data.some((d) => d.agendadas > 0);
   return (
     <div>
       <div className="mb-3">
         <LegendaCalls mostrarAgendadas={temAgendadas} />
       </div>
-      <ResponsiveContainer width="100%" height={240}>
-        <BarChart data={data} margin={{ top: 8 + linhas * 14, right: 24, bottom: 0, left: -24 }} barCategoryGap="28%">
+      <ResponsiveContainer width="100%" height={240} onResize={(w) => setLargura(w)}>
+        <BarChart data={data} margin={{ ...MARGEM, top: MARGEM.top + linhas * 14 }} barCategoryGap="28%">
           <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
           <XAxis dataKey="rotulo" tick={{ fontSize: 11 }} tickLine={false} minTickGap={8} />
           <YAxis tick={{ fontSize: 11 }} allowDecimals={false} tickLine={false} axisLine={false} />
           <Tooltip content={<DicaDia />} cursor={{ fill: "rgba(100,116,139,0.08)" }} />
           <Bar dataKey="compraram" stackId="d" fill="var(--calls-comprou)" maxBarSize={36}>
-            <LabelList dataKey="dia" content={rotuloCompradores(data)} />
+            <LabelList dataKey="dia" content={rotuloCompradores(data, modos)} />
           </Bar>
           <Bar dataKey="aconteceram" stackId="d" fill="var(--calls-ok)" maxBarSize={36} />
           <Bar dataKey="faltas" stackId="d" fill="var(--calls-falta)" maxBarSize={36} />
@@ -170,6 +242,7 @@ export function CallsPorDiaChart({ data }: { data: DiaCalls[] }) {
           )}
         </BarChart>
       </ResponsiveContainer>
+      {faltouNome && <ListaCompradores data={data} />}
     </div>
   );
 }
