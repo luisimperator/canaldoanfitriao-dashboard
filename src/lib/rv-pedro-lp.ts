@@ -1,8 +1,8 @@
 // Ordem do dia do Rômulo Visita com o Pedro Siqueira (Intelecto Stays, #RV028),
 // quarta 16/12/2026, em Poços de Caldas/MG:
 // link.canaldoanfitriao.com.br/internos/rv-pedro (template em src/lib/rv-ordem-lp.ts).
-// Roteiro fechado com o Pedro no grupo #RV028 (11/12): sede > Urban 300 (unidade 367) > Casa Santa Rosália >
-// Motel em retrofit e lavanderia de passada. Gravação 14h e saída de volta até 17h (Gusta ao Pedro, 15/12 20h50:
+// Roteiro (Gusta 15/12 23h24): sede só 30 min (14h-14h30) > Urban 300 (unidade 367) > Casa Santa Rosália;
+// Motel e lavanderia saíram. Gravação 14h e saída de volta até 17h (Gusta ao Pedro, 15/12 20h50:
 // "não devemos passar de 17h"; o Pedro tem compromisso às 18h). Tempos de carro pela regra única (rvTempoCarro).
 
 import { RV_DESLOC_HD_ROMULO, rvHoraMais, rvSomaMin, type Desloc, type OrdemDoDia } from "@/lib/rv-ordem-lp";
@@ -14,24 +14,22 @@ const AIRBNB_CASA = "https://www.airbnb.com.br/h/casasantarosalia";
 const SEDE = { endereco: "Rua Sapucaí, 185 - São Benedito, Poços de Caldas - MG", lat: -21.791864, lng: -46.5600206 };
 const URBAN = { endereco: "Rua Capitão Afonso Junqueira, 300 - Centro, Poços de Caldas - MG", lat: -21.794138, lng: -46.568433 };
 const CASA = { endereco: "Rua Gabrielina Loyola Junqueira, 275 - Santa Rosália, Poços de Caldas - MG", lat: -21.78555, lng: -46.543782 };
-const MOTEL = { endereco: "Av. Geraldo Martins Costa, 10152, Poços de Caldas - MG", lat: -21.820593, lng: -46.553692 };
 
 // Trechos de carro (minutos OSRM). O texto dos cards não cita tempo: o número só sai do cardzinho.
 const T_ESTRADA: Desloc = { carro: { osrm: 203.1, via: "estrada", picoSP: true }, trajeto: "Casa do Rômulo → Poços de Caldas", mapa: { src: `${IMG}/rota-estrada.webp`, alt: "Rota de São Paulo até Poços de Caldas", de: "São Paulo - SP", ate: "Poços de Caldas - MG" } };
 const T_URBAN: Desloc = { carro: { osrm: 3.7, via: "urbano" }, trajeto: "Sede → Urban 300", mapa: { src: `${IMG}/rota-urban.webp`, alt: "Rota da sede até o Urban 300", de: SEDE.endereco, ate: URBAN.endereco } };
 const T_CASA: Desloc = { carro: { osrm: 6.0, via: "urbano" }, trajeto: "Urban 300 → Santa Rosália", mapa: { src: `${IMG}/rota-casa.webp`, alt: "Rota do Urban 300 até a Casa Santa Rosália", de: URBAN.endereco, ate: CASA.endereco } };
-const T_MOTEL: Desloc = { carro: { osrm: 11.6, via: "urbano" }, trajeto: "Santa Rosália → Motel", mapa: { src: `${IMG}/rota-motel.webp`, alt: "Rota da Casa Santa Rosália até o Motel", de: CASA.endereco, ate: MOTEL.endereco } };
-// Volta: OSRM 201,8 min do Motel até a casa do Rômulo (mapinha chega em "São Paulo - SP").
-const T_VOLTA: Desloc = { carro: { osrm: 201.8, via: "estrada" }, trajeto: "Motel → Casa do Rômulo", mapa: { src: `${IMG}/rota-volta.webp`, alt: "Rota de Poços de Caldas de volta pra São Paulo", de: MOTEL.endereco, ate: "São Paulo - SP" } };
+// Volta: OSRM 208,4 min da Casa Santa Rosália até a casa do Rômulo (mapinha chega em "São Paulo - SP").
+const T_VOLTA: Desloc = { carro: { osrm: 208.4, via: "estrada" }, trajeto: "Santa Rosália → Casa do Rômulo", mapa: { src: `${IMG}/rota-volta.webp`, alt: "Rota de Poços de Caldas de volta pra São Paulo", de: CASA.endereco, ate: "São Paulo - SP" } };
 
 // Linha do tempo: cada chegada = saída + tempo do trecho.
 const H_SAIDA = "07h30";
 const H_ENCONTRO = rvHoraMais(H_SAIDA, RV_DESLOC_HD_ROMULO, false);
 const H_ESTRADA = rvSomaMin(H_ENCONTRO, 15); // passar o equipamento pro carro do Rômulo
 const H_GRAVA = "14h00";
-const H_SAI_SEDE = "15h05";
-const H_SAI_URBAN = "15h45";
-const H_SAI_CASA = "16h25";
+const H_SAI_SEDE = "14h30"; // sede só 30 min (Gusta 15/12 23h24)
+const H_GRAVA_URBAN = rvSomaMin(H_SAI_SEDE, 10, true); // ~5 min de carro + subir o equipamento = ~14h40
+const H_SAI_URBAN = "15h40";
 const H_VOLTA = "17h00";
 
 export const RV_PEDRO: OrdemDoDia = {
@@ -42,7 +40,7 @@ export const RV_PEDRO: OrdemDoDia = {
   hero: { src: `${IMG}/topo.webp`, alt: "Piscina coberta do Urban 300, com vista para Poços de Caldas", pos: "50% 50%", w: 1200, h: 900 },
   kicker: "Quarta, 16/12 · Intelecto Stays",
   nome: "Pedro Siqueira",
-  lead: "Pedro, que alegria gravar com você! A conversa começa na sede da Intelecto Stays e depois a gente roda a cidade: o Urban 300, a Casa Santa Rosália e uma passada no Motel e na lavanderia. Tudo termina até as 17h.",
+  lead: "Pedro, que alegria gravar com você! A conversa começa na sede da Intelecto Stays e depois a gente roda a cidade: o Urban 300 e a Casa Santa Rosália. Tudo termina até as 17h.",
   quando: [["Quando", "Quarta, 16/12"], ["Gravação", "14h00 às 17h00"], ["Onde", "Poços de Caldas"]],
   agendaNota: "Horários de estrada estimados pra uma quarta-feira, e os horários entre os imóveis são aproximados. A saída de volta fica até as 17h. Se o trânsito mudar alguma coisa, a gente avisa pelo grupo.",
   agenda: [
@@ -53,12 +51,10 @@ export const RV_PEDRO: OrdemDoDia = {
     { hora: "13h30", titulo: "Chegada na sede", texto: "Montagem de câmeras e luz, e um café com o Pedro.", icone: "🏢", desloc: { trajeto: "Almoço → Sede" }, destino: SEDE },
     { hora: H_GRAVA, titulo: "Gravação 1 · Sede da Intelecto Stays", texto: "O Rômulo conduz a conversa com o Pedro sobre a história, a operação e a equipe.", icone: "🎬", destaque: true, destino: SEDE, lugar: { nome: "Intelecto Stays", busca: "Intelecto Stays, " + SEDE.endereco } },
     { hora: H_SAI_SEDE, titulo: "Saída pro Urban 300", texto: "Equipamento no carro e direto pro prédio.", icone: "🚙" },
-    { hora: rvHoraMais(H_SAI_SEDE, T_URBAN), titulo: "Gravação 2 · Urban 300, unidade 367", texto: "Tour no apartamento de 2 quartos com suíte, montado pela Intelecto com home staging pra temporada.", icone: "🎬", destaque: true, foto: { src: `${IMG}/urban-2.webp`, alt: "Sala com cozinha do Urban 300" }, desloc: T_URBAN, destino: URBAN },
+    { hora: H_GRAVA_URBAN, titulo: "Gravação 2 · Urban 300, unidade 367", texto: "Tour no apartamento de 2 quartos com suíte, montado pela Intelecto com home staging pra temporada.", icone: "🎬", destaque: true, foto: { src: `${IMG}/urban-2.webp`, alt: "Sala com cozinha do Urban 300" }, desloc: T_URBAN, destino: URBAN },
     { hora: H_SAI_URBAN, titulo: "Saída pra Santa Rosália", texto: "Equipamento no carro e direto pra casa.", icone: "🚙" },
     { hora: rvHoraMais(H_SAI_URBAN, T_CASA), titulo: "Gravação 3 · Casa Santa Rosália", texto: "A frente dos imóveis maiores, avulsos.", icone: "🎬", destaque: true, foto: { src: `${IMG}/casa-1.webp`, alt: "Sala da Casa Santa Rosália" }, desloc: T_CASA, destino: CASA },
-    { hora: H_SAI_CASA, titulo: "Saída pro Motel", texto: "Última parada do dia.", icone: "🚙" },
-    { hora: rvHoraMais(H_SAI_CASA, T_MOTEL), titulo: "De passada · Motel em retrofit e lavanderia", texto: "Passada rápida pelas novidades: o antigo motel que está virando studios e a lavanderia em reforma.", icone: "🏗️", desloc: T_MOTEL, destino: MOTEL },
-    { hora: H_VOLTA, titulo: "Saída de volta", texto: "Equipamento guardado e estrada de volta pra São Paulo.", icone: "👋" },
+    { hora: H_VOLTA, titulo: "Saída de volta", texto: "Equipamento guardado e, da Casa Santa Rosália, estrada de volta pra São Paulo.", icone: "👋" },
     { hora: rvHoraMais(H_VOLTA, T_VOLTA), titulo: "Chegada na casa do Rômulo", texto: "Fim do dia.", icone: "🌙", desloc: T_VOLTA },
   ],
   casas: [
@@ -102,15 +98,6 @@ export const RV_PEDRO: OrdemDoDia = {
         { src: `${IMG}/casa-5.webp`, alt: "Cozinha planejada" },
       ],
       resumo: "A outra frente da Intelecto: os imóveis maiores, avulsos. Uma casa grande que o proprietário também usa bastante.",
-    },
-    {
-      id: "motel",
-      rotulo: "De passada",
-      nome: "Motel em retrofit e lavanderia",
-      endereco: "Av. Geraldo Martins Costa, 10152",
-      endSub: "Poços de Caldas · MG",
-      fotos: [],
-      resumo: "Um antigo motel que está virando studios, montado desde o começo pela Intelecto, e a lavanderia própria, em reforma. Passada rápida, como curiosidade e novidade.",
     },
   ],
   fechoTitulo: "Até quarta, |Pedro!",
