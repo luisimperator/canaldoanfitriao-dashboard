@@ -189,6 +189,17 @@ export async function runRaspagem(trigger: string): Promise<RaspagemResult> {
       if (error) throw new Error(`reserva de 15 dias: ${error.message}`);
       const reserva15 = (pagos ?? []).reduce((s, p) => s + (Number((p as { valor: unknown }).valor) || 0), 0);
       colchao = Math.max(colchaoEnv, Math.ceil(reserva15 * 100) / 100);
+
+      // Reembolso combinado que ainda não saiu (Fernando 17/12/2026, caso Beth
+      // Aranha): cada linha ativa de asaas_reservas soma no colchão, pra o
+      // dinheiro do estorno nunca ser raspado. Se não der pra ler, não raspa.
+      const { data: reservas, error: errRes } = await admin
+        .from("asaas_reservas")
+        .select("valor")
+        .eq("ativa", true);
+      if (errRes) throw new Error(`reservas de reembolso: ${errRes.message}`);
+      const extra = (reservas ?? []).reduce((s, p) => s + (Number((p as { valor: unknown }).valor) || 0), 0);
+      colchao = Math.ceil((colchao + extra) * 100) / 100;
     }
     // Arredonda PRA BAIXO nos centavos: nunca deixa menos que o colchão por
     // erro de ponto flutuante.

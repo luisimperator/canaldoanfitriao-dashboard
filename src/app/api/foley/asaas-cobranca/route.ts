@@ -13,6 +13,7 @@ import { getAsaasConfig } from "@/lib/integrations/asaas";
 //     -> acha/cria o cliente, liga TODAS as notificações (e-mail, SMS, WhatsApp, ligação),
 //        cria o parcelamento em BOLETO e passa parcela de sábado/domingo pra segunda.
 //   { "acao": "vencimento", "paymentId": "pay_...", "dueDate": "AAAA-MM-DD" }
+//   { "acao": "saldo" } / { "acao": "estornar", "paymentId", "valor"?, "descricao"? } / { "acao": "estornos", "paymentId" }
 //   { "acao": "fiscal" } / { "acao": "fiscalConfig", "campos": {...} } / { "acao": "notaPrevia", "paymentId": "pay_...", ... }
 
 export const dynamic = "force-dynamic";
@@ -195,6 +196,33 @@ export async function POST(req: NextRequest) {
     const r = await asaas("DELETE", `/installments/${id}`);
     const depois = await asaas("GET", `/installments/${id}/payments?limit=100`);
     return NextResponse.json({ ok: r.ok, status: r.status, resultado: r.data, parcelasAntes: parcelas.length, depois: depois.data });
+  }
+
+  // { acao: "saldo" } -> saldo da conta Asaas do CdA (só leitura).
+  if (acao === "saldo") {
+    const r = await asaas("GET", "/finance/balance");
+    return NextResponse.json({ ok: r.ok, status: r.status, saldo: r.data });
+  }
+
+  // { acao: "estornar", paymentId, valor?, descricao? } -> estorno (POST /payments/{id}/refund).
+  // Só com ordem de sócio (Fernando 17/12: reembolso da Beth Aranha).
+  if (acao === "estornar") {
+    const id = String(b.paymentId ?? "");
+    if (!id) return NextResponse.json({ ok: false, erro: "falta paymentId" }, { status: 400 });
+    const corpo: Json = {};
+    if (b.valor !== undefined) corpo.value = Number(b.valor);
+    if (b.descricao) corpo.description = String(b.descricao).slice(0, 200);
+    const r = await asaas("POST", `/payments/${id}/refund`, corpo);
+    const depois = await asaas("GET", `/payments/${id}`);
+    return NextResponse.json({ ok: r.ok, status: r.status, resultado: r.data, depois: { status: depois.data.status, refunds: depois.data.refunds } });
+  }
+
+  // { acao: "estornos", paymentId } -> estornos da cobrança (só leitura).
+  if (acao === "estornos") {
+    const id = String(b.paymentId ?? "");
+    const p = await asaas("GET", `/payments/${id}`);
+    const r = await asaas("GET", `/payments/${id}/refunds`);
+    return NextResponse.json({ ok: p.ok, status: p.data.status, refunds: p.data.refunds, lista: r.data });
   }
 
   if (acao === "consultaLink") {
