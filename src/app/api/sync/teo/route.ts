@@ -2715,6 +2715,81 @@ function ehDoVendedor(m: MsgUnnichat): boolean {
   return m.senderBy === "user" && !m.origin && TIPOS_DO_VENDEDOR.has(m.type);
 }
 
+// ---------- conversa do vendedor (Gusta, 17/12) ----------
+// Template mandado à mão por um vendedor no Unnichat ("Oi Luiz, tentei te
+// ligar...") chega sem origin, igual a disparo em massa (aula ao vivo, Black).
+// Diferença prática (amostra de 120 conversas, 17/12): o do vendedor é curto
+// (23 a 83 caracteres), sem link e sem negrito; o de disparo tem 116+ ou link.
+// Modelos que só o vendedor usa entram em teo_config.templates_vendedor (sem
+// deploy).
+const TEMPLATE_VENDEDOR_MAX = 100;
+const TEMPLATES_VENDEDOR = new Set([
+  "1390055686418633", // "Oi X, tentei te ligar, mas sem sucesso. Prefere falar por aqui?"
+  "2094916437792257", // "Opa X, tá podendo falar agora?"
+  "2378688632938377", // "Ei X, desistiu do projeto de gestão por temporada?"
+  "1308926341125998", // "Olá X, tá por aí?"
+  "1069179655591787", // "Conseguiu ver minha mensagem anterior?"
+  "1677952009943628", // "imagino que tá corrido por ai né? Tem algum horário melhor"
+]);
+const VENDEDOR_MSG_MS = 48 * 3600_000;
+const VENDEDOR_NOTA_MS = 7 * 24 * 3600_000;
+const VENDEDOR_CALL_MS = 7 * 24 * 3600_000;
+
+function textoDoTemplate(m: MsgUnnichat): string {
+  const comps = (m.templateComponents ?? []) as { type?: string; text?: string }[];
+  return (Array.isArray(comps) ? comps : []).map((x) => x?.text ?? "").join("\n").trim();
+}
+
+function templateDoVendedor(m: MsgUnnichat, cfg?: Config): boolean {
+  if (m.senderBy !== "user" || m.origin || m.type !== "template") return false;
+  const id = (m as unknown as { templateId?: string }).templateId ?? "";
+  const extras = ((cfg as unknown as { templates_vendedor?: string[] } | undefined)?.templates_vendedor ?? []).map(String);
+  if (id && (TEMPLATES_VENDEDOR.has(id) || extras.includes(id))) return true;
+  const t = textoDoTemplate(m);
+  return t.length > 0 && t.length <= TEMPLATE_VENDEDOR_MAX && !/https?:\/\/|\*/.test(t);
+}
+
+// Nota interna escrita por gente (vendedor, sócio) ou a análise da call
+// ("📋 Próximo passo"). As notas dos robôs começam com emoji (🤖 📞 ⚠️ 📅 🎥…)
+// e não contam.
+function notaDoVendedor(m: MsgUnnichat): boolean {
+  if (m.senderBy !== "user" || m.type !== "note") return false;
+  const t = (m.message ?? "").trim();
+  if (!t) return false;
+  if (t.startsWith("📋 Próximo passo")) return true;
+  return /^[\p{L}\p{N}#"'(@]/u.test(t);
+}
+
+async function donoVendedor(
+  supabase: SupabaseClient,
+  c: Conversa,
+  cfg: Config,
+  msgs: MsgUnnichat[],
+  transferiuEm: number
+): Promise<string | null> {
+  const agora = Date.now();
+  for (const m of [...msgs].reverse()) {
+    const t = new Date(m.date).getTime();
+    if (t <= transferiuEm) break;
+    const idade = agora - t;
+    if (idade < VENDEDOR_MSG_MS && (ehDoVendedor(m) || templateDoVendedor(m, cfg)))
+      return `vendedor escreveu às ${local(m.date)}`;
+    if (idade < VENDEDOR_NOTA_MS && notaDoVendedor(m)) return `nota do vendedor de ${local(m.date)}`;
+  }
+  const { data: call } = await supabase
+    .from("teo_calls")
+    .select("inicio, vendedor")
+    .eq("contact_id", c.contact_id)
+    .neq("status", "cancelada")
+    .not("passou_vendedor_em", "is", null)
+    .gte("inicio", new Date(Math.max(agora - VENDEDOR_CALL_MS, transferiuEm)).toISOString())
+    .lte("inicio", new Date(agora - 30 * 60_000).toISOString())
+    .order("inicio", { ascending: false })
+    .limit(1);
+  if (call?.length) return `call com ${call[0].vendedor ?? "o vendedor"} em ${local(call[0].inicio as string)}`;
+  return null;
+}
+
 function primeiroNome(nome: string | null): string {
   return (nome ?? "").trim().split(/\s+/)[0] || "tudo bem";
 }
@@ -2797,6 +2872,25 @@ async function tratar(supabase: SupabaseClient, c: Conversa, cfg: Config, pedido
     const primeiraAposRetomada =
       retomouEm > 0 &&
       !reais.some((m) => m.senderBy === "user" && m.origin === "unniApi" && new Date(m.date).getTime() > retomouEm);
+    // Conversa do vendedor (Gusta, 17/12 12h23: "o Téo está se intrometendo nas
+    // negociações"; casos Lindauria e Luisa). Sem pedido de gente do time (nota
+    // agir, transferência pro Téo), o Téo não manda NADA sozinho (resposta,
+    // acompanhamento, volta combinada) quando o vendedor está na conversa:
+    // escreveu ou mandou template à mão nas últimas 48 h, deixou nota (dele ou
+    // a análise "📋 Próximo passo" da call) nos últimos 7 dias, ou teve call
+    // com o lead nos últimos 7 dias ("depois da call, o follow-up é seu"). Só a
+    // transferência explícita pro Téo no Unnichat zera isso.
+    if (!pedido) {
+      const dono = await donoVendedor(supabase, c, cfg, msgs, transferiuEm);
+      if (dono) {
+        await supabase
+          .from("teo_conversas")
+          .update({ estado: "humano", motivo_humano: "vendedor", atualizado_em: new Date().toISOString() })
+          .eq("contact_id", c.contact_id);
+        await log(supabase, "vendedor assumiu", { contact_id: c.contact_id, nome: c.nome, por: dono });
+        return "vendedor assumiu";
+      }
+    }
     if (
       !pedido?.vacuo &&
       doVendedor &&
@@ -4108,7 +4202,12 @@ async function cuidarDaBlack(supabase: SupabaseClient, cfg: Config): Promise<str
     await log(supabase, "black: téo retomou (vendedor não respondeu em 10 min)", { contact_id: p.contact_id, nome: p.nome, vendedor: p.black_vendedor });
     feitos.push(`black retomou ${p.nome}`);
   }
-  feitos.push(...(await retomarVendedorParado(supabase, cfg)));
+  // Desligado desde 17/12 (Gusta: "o Téo está se intrometendo nas
+  // negociações"): conversa que o vendedor já pegou não volta pro Téo porque o
+  // lead ficou 10 min sem resposta. Religa sem deploy com
+  // teo_config.retomar_vendedor_parado = true.
+  if ((cfg as unknown as { retomar_vendedor_parado?: boolean }).retomar_vendedor_parado === true)
+    feitos.push(...(await retomarVendedorParado(supabase, cfg)));
   return feitos;
 }
 
