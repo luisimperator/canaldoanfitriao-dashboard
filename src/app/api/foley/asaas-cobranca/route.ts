@@ -362,7 +362,8 @@ export async function POST(req: NextRequest) {
   // 3) parcelamento em boleto
   const pagamento: Json = {
     customer: customerId,
-    billingType: "BOLETO",
+    // forma "CARTAO": parcelado no cartão pra cliente já cadastrado (fatura pede só o cartão; Fernando 17/12, lead de Portugal)
+    billingType: b.forma === "CARTAO" ? "CREDIT_CARD" : "BOLETO",
     dueDate: venc,
     installmentCount: parcelas,
     installmentValue: valorParcela,
