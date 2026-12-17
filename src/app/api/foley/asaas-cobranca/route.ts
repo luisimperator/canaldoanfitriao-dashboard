@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAsaasConfig } from "@/lib/integrations/asaas";
+import { createAsaasTransfer, getAsaasConfig } from "@/lib/integrations/asaas";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
 // Cobrança parcelada no Asaas do CdA, criada pelo Foley (Fernando, 07/12:
 // "faz no asaas" — boleto de aluno fora da TMB/Eduzz).
@@ -215,6 +216,45 @@ export async function POST(req: NextRequest) {
     const r = await asaas("POST", `/payments/${id}/refund`, corpo);
     const depois = await asaas("GET", `/payments/${id}`);
     return NextResponse.json({ ok: r.ok, status: r.status, resultado: r.data, depois: { status: depois.data.status, refunds: depois.data.refunds } });
+  }
+
+  // { acao: "pixReembolso", reservaId, pixKey, pixKeyType } -> Pix de saída do Asaas pro cliente,
+  // no valor EXATO de uma linha ATIVA de asaas_reservas (boleto não estorna pela API).
+  // Só com saldo pra cobrir; encerra a reserva com o id da transferência (Fernando 17/12, Beth Aranha).
+  if (acao === "pixReembolso") {
+    const admin = getSupabaseAdmin();
+    const cfg = getAsaasConfig();
+    if (!admin || !cfg) return NextResponse.json({ ok: false, erro: "sem Supabase/Asaas" }, { status: 500 });
+    const reservaId = String(b.reservaId ?? "");
+    const pixKey = String(b.pixKey ?? "").trim();
+    const pixKeyType = String(b.pixKeyType ?? "").toUpperCase();
+    if (!reservaId || !pixKey || !["CPF", "CNPJ", "EMAIL", "PHONE", "EVP"].includes(pixKeyType))
+      return NextResponse.json({ ok: false, erro: "faltam reservaId/pixKey/pixKeyType" }, { status: 400 });
+    const { data: res, error } = await admin.from("asaas_reservas").select("*").eq("id", reservaId).eq("ativa", true).maybeSingle();
+    if (error || !res) return NextResponse.json({ ok: false, erro: "reserva ativa não encontrada", detalhe: error?.message }, { status: 404 });
+    const valor = Number((res as Json).valor);
+    const saldo = await asaas("GET", "/finance/balance");
+    const bal = Number(saldo.data.balance);
+    if (!(bal >= valor)) return NextResponse.json({ ok: false, erro: "saldo insuficiente", saldo: bal, valor }, { status: 409 });
+    try {
+      const t = await createAsaasTransfer(cfg, {
+        value: valor,
+        operationType: "PIX",
+        pixAddressKey: pixKey,
+        pixAddressKeyType: pixKeyType,
+        description: String((res as Json).motivo ?? "Reembolso").slice(0, 140),
+      });
+      await admin.from("asaas_reservas").update({ ativa: false, encerrada_em: new Date().toISOString(), obs: `transfer ${t.id} ${t.status}` }).eq("id", reservaId);
+      return NextResponse.json({ ok: true, transferencia: t, saldoAntes: bal });
+    } catch (e) {
+      return NextResponse.json({ ok: false, erro: e instanceof Error ? e.message : "falha no Pix", saldo: bal }, { status: 502 });
+    }
+  }
+
+  // { acao: "transferencia", id } -> status de uma transferência (só leitura).
+  if (acao === "transferencia") {
+    const r = await asaas("GET", `/transfers/${String(b.id ?? "")}`);
+    return NextResponse.json({ ok: r.ok, status: r.status, transferencia: r.data });
   }
 
   // { acao: "estornos", paymentId } -> estornos da cobrança (só leitura).
