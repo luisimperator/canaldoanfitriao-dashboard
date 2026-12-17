@@ -2749,15 +2749,25 @@ function templateDoVendedor(m: MsgUnnichat, cfg?: Config): boolean {
   return t.length > 0 && t.length <= TEMPLATE_VENDEDOR_MAX && !/https?:\/\/|\*/.test(t);
 }
 
-// Nota interna escrita por gente (vendedor, sócio) ou a análise da call
-// ("📋 Próximo passo"). As notas dos robôs começam com emoji (🤖 📞 ⚠️ 📅 🎥…)
-// e não contam.
-function notaDoVendedor(m: MsgUnnichat): boolean {
+// Nota interna do vendedor: a análise da call ("📋 Próximo passo"), nota
+// "#call"/"#faltou", ou texto escrito à mão depois que a conversa já passou por
+// um vendedor (aviso "Conversa atribuída ao <vendedor>"). As notas dos robôs
+// começam com emoji (🤖 📞 ⚠️ 📅 🎥…) ou com "Comprou " (robô do Airbnb do Zero,
+// que anota antes de qualquer vendedor; caso Larissa Barbosa, 17/12) e não contam.
+const NOTA_DE_ROBO_RE = /^(Comprou |Ficha |Téo |Max )/;
+function notaDoVendedor(m: MsgUnnichat, vendedorJaEntrou: boolean): boolean {
   if (m.senderBy !== "user" || m.type !== "note") return false;
   const t = (m.message ?? "").trim();
   if (!t) return false;
-  if (t.startsWith("📋 Próximo passo")) return true;
-  return /^[\p{L}\p{N}#"'(@]/u.test(t);
+  if (t.startsWith("📋 Próximo passo") || t.startsWith("#")) return true;
+  return vendedorJaEntrou && /^[\p{L}\p{N}"'(@]/u.test(t) && !NOTA_DE_ROBO_RE.test(t);
+}
+
+function atribuidaAVendedor(m: MsgUnnichat, cfg: Config): boolean {
+  if (m.senderBy !== "platform") return false;
+  const t = semAcento(m.message ?? "").toLowerCase();
+  if (!t.includes("atribuida")) return false;
+  return (cfg.vendedores ?? []).some((v) => v.nome && t.includes(semAcento(v.nome).toLowerCase()));
 }
 
 async function donoVendedor(
@@ -2768,14 +2778,18 @@ async function donoVendedor(
   transferiuEm: number
 ): Promise<string | null> {
   const agora = Date.now();
-  for (const m of [...msgs].reverse()) {
+  let vendedorJaEntrou = false;
+  let achou: string | null = null;
+  for (const m of msgs) {
+    if (atribuidaAVendedor(m, cfg)) vendedorJaEntrou = true;
     const t = new Date(m.date).getTime();
-    if (t <= transferiuEm) break;
+    if (t <= transferiuEm) continue;
     const idade = agora - t;
     if (idade < VENDEDOR_MSG_MS && (ehDoVendedor(m) || templateDoVendedor(m, cfg)))
-      return `vendedor escreveu às ${local(m.date)}`;
-    if (idade < VENDEDOR_NOTA_MS && notaDoVendedor(m)) return `nota do vendedor de ${local(m.date)}`;
+      achou = `vendedor escreveu às ${local(m.date)}`;
+    else if (idade < VENDEDOR_NOTA_MS && notaDoVendedor(m, vendedorJaEntrou)) achou = `nota do vendedor de ${local(m.date)}`;
   }
+  if (achou) return achou;
   const { data: call } = await supabase
     .from("teo_calls")
     .select("inicio, vendedor")
