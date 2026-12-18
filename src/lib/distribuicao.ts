@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { parseComposicao, parseProjecao, type PoliticaDistribuicao } from "@/lib/politica-distribuicao";
+import { parsePatrocinio } from "@/lib/patrocinio";
 
 // Distribuição dos sócios: o valor fica VIVO (recalculando com o caixa real)
 // até o dia útil anterior à transferência, quando crava. Depois de cravado é
@@ -88,7 +89,7 @@ interface RpcShape {
 // A RPC chama provisao_caixa() por dentro (varredura de ~2,3s). TTL curto de
 // propósito: é dinheiro na tela e mudança de parâmetro (piso, %) tem que
 // aparecer rápido. A chave leva versão — bumpar invalida na hora do deploy.
-const getDistribuicaoCached = unstable_cache(fetchDistribuicao, ["distribuicao-v4"], {
+const getDistribuicaoCached = unstable_cache(fetchDistribuicao, ["distribuicao-v5"], {
   revalidate: 60,
   tags: ["provisao"],
 });
@@ -123,6 +124,7 @@ function parsePolitica(j: Record<string, unknown> | null): PoliticaDistribuicao 
     entradaNovaPorDia: n("entrada_nova_por_dia"),
     composicao: parseComposicao(j.composicao),
     projecao: parseProjecao(j.projecao),
+    patrocinio: parsePatrocinio(j.patrocinio),
   };
 }
 
@@ -209,7 +211,7 @@ interface RpcProxima {
   politica: Record<string, unknown> | null;
 }
 
-const getDistribuicaoProximaCached = unstable_cache(fetchDistribuicaoProxima, ["distribuicao-proxima-v3"], {
+const getDistribuicaoProximaCached = unstable_cache(fetchDistribuicaoProxima, ["distribuicao-proxima-v4"], {
   revalidate: 60,
   tags: ["provisao"],
 });

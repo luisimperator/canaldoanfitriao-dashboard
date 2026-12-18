@@ -83,6 +83,10 @@ export default async function ProvisaoPage({
       ];
   const politica = distrib?.politica ?? null;
   const politicaProxima = proxima?.status.politica ?? null;
+  // Patrocínio em dólar já faturado (PriceLabs, Guesty — 0195/0196): a mesma
+  // lista que a distribuição soma, no câmbio do dia.
+  const patrocinio = politica?.patrocinio ?? politicaProxima?.patrocinio ?? null;
+  const patAbertas = (patrocinio?.invoices ?? []).filter((i) => i.aReceber > 0);
 
   if (!p) {
     return (
@@ -127,13 +131,17 @@ export default async function ProvisaoPage({
   });
   const mesCap = mesNome.charAt(0).toUpperCase() + mesNome.slice(1);
 
+  const patAte = (corte: string) =>
+    patAbertas.filter((i) => i.dia <= corte).reduce((a, i) => a + i.aReceber, 0);
   const d30 = {
     pago: somaAte(pagoAll, corte30),
     prev: somaAte(vencerAll, corte30),
+    pat: patAte(corte30),
   };
   const mes = {
     pago: somaAte(pagoAll, corteMes),
     prev: somaAte(vencerAll, corteMes),
+    pat: patAte(corteMes),
   };
 
   // Retirada dos sócios: entra na projeção como saída no dia da transferência.
@@ -203,7 +211,7 @@ export default async function ProvisaoPage({
     saidasFuturas.filter((s) => s.dia <= corteMes).reduce((a, s) => a + s.valor, 0)
   );
   const interTotal = Math.round(inter.saidas.reduce((a, s) => a + s.valor, 0));
-  const saldoFimMes = Math.round(disponivel + mes.pago + mes.prev - saidasMes);
+  const saldoFimMes = Math.round(disponivel + mes.pago + mes.prev + mes.pat - saidasMes);
 
   const emDias = (iso: string) => {
     const n = Math.round(
@@ -231,12 +239,20 @@ export default async function ProvisaoPage({
           title="Provisão de caixa"
           subtitle="Quanto já caiu (Inter + Eduzz + Asaas) e quando o resto libera"
         />
-        <Link
-          href="/financeiro"
-          className="shrink-0 rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1.5 text-sm font-semibold text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-white/5"
-        >
-          ← Financeiro
-        </Link>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Link
+            href="/financeiro/patrocinios"
+            className="rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1.5 text-sm font-semibold text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-white/5"
+          >
+            Patrocínios (US$)
+          </Link>
+          <Link
+            href="/financeiro"
+            className="rounded-lg border border-slate-300 dark:border-white/15 px-3 py-1.5 text-sm font-semibold text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-white/5"
+          >
+            ← Financeiro
+          </Link>
+        </div>
       </div>
       <DemoBanner show={isDemo} />
 
@@ -334,11 +350,12 @@ export default async function ProvisaoPage({
             Entra em 30 dias
           </div>
           <div className="text-xl sm:text-2xl font-bold tabular-nums mt-1 text-slate-900 dark:text-zinc-100">
-            {brl(d30.pago + d30.prev)}
+            {brl(d30.pago + d30.prev + d30.pat)}
           </div>
           <div className="text-xs text-slate-400 dark:text-zinc-500 mt-1">
             <span className="text-emerald-600 dark:text-emerald-400">{brl(d30.pago)}</span> já pago ·{" "}
             <span className="text-amber-600 dark:text-amber-400">{brl(d30.prev)}</span> a vencer (previsão)
+            {d30.pat > 0 && <> · {brl(d30.pat)} patrocínio faturado (US$)</>}
           </div>
         </div>
 
@@ -347,11 +364,12 @@ export default async function ProvisaoPage({
             Entra até o fim de {mesCap}
           </div>
           <div className="text-xl sm:text-2xl font-bold tabular-nums mt-1 text-slate-900 dark:text-zinc-100">
-            {brl(mes.pago + mes.prev)}
+            {brl(mes.pago + mes.prev + mes.pat)}
           </div>
           <div className="text-xs text-slate-400 dark:text-zinc-500 mt-1">
             <span className="text-emerald-600 dark:text-emerald-400">{brl(mes.pago)}</span> já pago ·{" "}
             <span className="text-amber-600 dark:text-amber-400">{brl(mes.prev)}</span> a vencer (previsão)
+            {mes.pat > 0 && <> · {brl(mes.pat)} patrocínio faturado (US$)</>}
           </div>
         </div>
       </div>
@@ -381,6 +399,11 @@ export default async function ProvisaoPage({
               valor: d.valor,
               nome: `A vencer (previsão) · ${d.cobrancas}`,
             })),
+            ...patAbertas.map((i) => ({
+              dia: i.dia,
+              valor: i.aReceber,
+              nome: `Patrocínio ${i.invoice} · ${i.cliente} (US$ ${i.valorUsd.toLocaleString("pt-BR")})`,
+            })),
           ]}
           saidas={[
             ...inter.saidas.map((s) => ({ dia: s.data, valor: s.valor, nome: s.descricao })),
@@ -409,7 +432,9 @@ export default async function ProvisaoPage({
         <p className="mt-2 text-xs text-slate-400 dark:text-zinc-500">
           {politica?.projecao ? (
             <>
-              Saldo dia a dia = disponível agora + liberações já vendidas + vendas novas na média
+              Saldo dia a dia = disponível agora + liberações já vendidas
+              {patAbertas.length > 0 && " + patrocínio faturado (invoices em dólar já enviadas, no câmbio do dia)"}
+              {" "}+ vendas novas na média
               ({brl(politica.projecao.novaPorDia * 30)}/mês: Pix/boleto entra na hora, cartão só
               depois de {politica.projecao.novaLagDias} dias) + TMB − gasto de rotina (
               {brl(politica.projecao.rotinaPorDia * 30)}/mês) − saídas previstas. É a mesma conta
