@@ -63,7 +63,7 @@ export function AlunoNumeros({ dados }: { dados: Ponto[] }) {
             <LineChart data={pts} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
               <XAxis dataKey="rotulo" {...eixo} />
-              <YAxis tick={{ fontSize: 11 }} width={56} tickFormatter={(v) => `R$ ${v}`} />
+              <YAxis tick={{ fontSize: 11 }} width={56} tickFormatter={(v) => `R$${Number(v).toLocaleString("pt-BR")}`} />
               <Tooltip formatter={(v) => brl(v)} />
               <Line type="monotone" dataKey="diaria" name="Diária" stroke="#10b981" strokeWidth={2} dot={{ r: 3 }} connectNulls />
             </LineChart>

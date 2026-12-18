@@ -36,7 +36,8 @@ function Restrito() {
 
 function mesBr(m: string): string {
   const [y, mm] = m.split("-").map(Number);
-  return new Date(y, mm - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const t = new Date(y, mm - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 export default async function FichaAlunoPage({ params }: { params: Promise<{ id: string }> }) {
@@ -130,9 +131,9 @@ export default async function FichaAlunoPage({ params }: { params: Promise<{ id:
                       </tr>
                     </thead>
                     <tbody>
-                      {[...metricas].reverse().map((m) => (
+                      {[...metricas].reverse().slice(0, 24).map((m) => (
                         <tr key={m.mes} className="border-t border-line">
-                          <td className="py-1.5 pr-3 capitalize">{mesBr(m.mes)}</td>
+                          <td className="whitespace-nowrap py-1.5 pr-3">{mesBr(m.mes)}</td>
                           <td className="py-1.5 pr-3 tabular-nums">{m.faturamento != null ? brl(Number(m.faturamento)) : "—"}</td>
                           <td className="py-1.5 pr-3 tabular-nums">{m.ocupacao != null ? `${Number(m.ocupacao).toLocaleString("pt-BR")}%` : "—"}</td>
                           <td className="py-1.5 pr-3 tabular-nums">{m.diaria != null ? brl(Number(m.diaria)) : "—"}</td>
@@ -141,6 +142,9 @@ export default async function FichaAlunoPage({ params }: { params: Promise<{ id:
                       ))}
                     </tbody>
                   </table>
+                  {metricas.length > 24 && (
+                    <p className="mt-2 text-xs text-ink-2">Mostrando os 24 meses mais recentes (o gráfico tem todos).</p>
+                  )}
                 </div>
               </>
             )}
