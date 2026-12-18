@@ -15,8 +15,28 @@ export type AlunoLinha = {
   ultimo_contato: string | null;
   meses_com_numeros: number;
   fatos: number;
+  links: number;
+  aulas: number;
+  dados: number;
   total: number;
 };
+
+/** Ordenação da lista (?ordem=dados = mais dados coletados; Gusta, 18/12). */
+export const ORDENS: { id: string; label: string }[] = [
+  { id: "", label: "Último contato" },
+  { id: "dados", label: "Mais dados coletados" },
+];
+
+/** Detalhe do placar de dados (título da coluna "Dados"). */
+export function detalheDados(a: Pick<AlunoLinha, "fatos" | "meses_com_numeros" | "links" | "aulas">): string {
+  const n = (v: number, um: string, varios: string) => `${v} ${v === 1 ? um : varios}`;
+  return [
+    n(a.fatos, "dado preenchido", "dados preenchidos"),
+    n(a.meses_com_numeros, "mês com números", "meses com números"),
+    n(a.links, "link de anúncio/perfil", "links de anúncio/perfil"),
+    n(a.aulas, "aula indicada", "aulas indicadas"),
+  ].join(" · ");
+}
 
 export type Fato = {
   key: string;
