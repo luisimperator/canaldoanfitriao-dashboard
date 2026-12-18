@@ -879,3 +879,46 @@ function palavras(txt: string, atrasoInicial = 0): string {
     .map((w, i) => `<span class="palavra" style="--d:${(atrasoInicial + i * 0.06).toFixed(2)}s">${w}</span>`)
     .join(" ");
 }
+
+// ---------- inscrições fechadas (pausa de fim de ano, ver vendasImersaoFechadas) ----------
+// Gusta, 18/12: "nem promete prazo, coloca só 'inscrições fechadas'". Sem data,
+// sem prazo, sem botão de compra. O pixel do Meta continua (PageView).
+export function lpFechadaHtml(pixelId: string | null, variante: Variante = "longa"): string {
+  const A = "/lp/imersao";
+  const pixel = pixelId
+    ? `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',${JSON.stringify(pixelId)});fbq('track','PageView');</script>
+<noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=${encodeURIComponent(pixelId)}&ev=PageView&noscript=1"></noscript>`
+    : "";
+  return `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Inscrições fechadas · Imersão Chuva de Reservas no seu Airbnb</title>
+<meta name="description" content="Inscrições fechadas.">
+<meta property="og:title" content="Imersão Chuva de Reservas no seu Airbnb">
+<meta property="og:description" content="Inscrições fechadas.">
+<meta property="og:image" content="${A}/hero.webp">
+<meta name="theme-color" content="#0e0d10">
+${variante === "adesivos" ? '<meta name="robots" content="noindex">\n' : ""}<link rel="icon" href="/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0e0d10;color:#fff;font:16px/1.5 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;text-align:center}
+main{max-width:560px}
+.logo{width:158px;height:auto;filter:brightness(0) invert(1);margin:0 auto 28px;display:block}
+h1{margin:0;font-size:clamp(34px,7vw,56px);font-weight:800;letter-spacing:-.02em;line-height:1.08;background:linear-gradient(100deg,#ff8a65,#ff385c 45%,#e61e4d 75%,#bd1e59);-webkit-background-clip:text;background-clip:text;color:transparent}
+</style>
+${pixel}
+</head>
+<body>
+<main>
+  <img class="logo" src="${A}/logo.svg" alt="Imersão Chuva de Reservas" width="158" height="81">
+  <h1>Inscrições fechadas</h1>
+</main>
+</body>
+</html>`;
+}

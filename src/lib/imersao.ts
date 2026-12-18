@@ -95,6 +95,23 @@ export function turmaParaCompra(quando: Date): string {
   return horaSP(sabado, HORA_CORTE_SABADO).getTime() <= quando.getTime() ? somaDias(sabado, 7) : sabado;
 }
 
+// ---------- pausa das vendas (fim de ano) ----------
+// Gusta, 18/12: "essa é a última turma do ano". A partir do corte da turma 19/12
+// (sábado 19/12 10h00 em SP = 13:00 UTC) a LP (longa, curta e adesivos) mostra só
+// "Inscrições fechadas", sem data nem prazo, e os botões /comprar não mandam mais
+// pra Eduzz. Antes desse instante nada muda.
+// IMERSAO_PAUSA_DESDE (ISO) muda o início (teste/prévia); IMERSAO_PAUSA_ATE (ISO)
+// encerra a pausa sem deploy quando as vendas voltarem.
+export const PAUSA_VENDAS_DESDE = "2026-12-19T13:00:00Z";
+
+export function vendasImersaoFechadas(agora: Date = new Date()): boolean {
+  const desde = Date.parse(process.env.IMERSAO_PAUSA_DESDE?.trim() || PAUSA_VENDAS_DESDE);
+  const ateTxt = process.env.IMERSAO_PAUSA_ATE?.trim();
+  const ate = ateTxt ? Date.parse(ateTxt) : Number.POSITIVE_INFINITY;
+  const t = agora.getTime();
+  return Number.isFinite(desde) && t >= desde && !(t >= ate);
+}
+
 /** Garante a linha da turma (horários padrão vêm do trigger do banco). */
 export async function garantirTurma(supabase: SupabaseClient, turma: string): Promise<void> {
   const { error } = await supabase

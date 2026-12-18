@@ -8,7 +8,7 @@
 // (ex.: 21/11 começou às 10h), então a resposta sai sempre do banco.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { turmaParaCompra } from "@/lib/imersao";
+import { turmaParaCompra, vendasImersaoFechadas } from "@/lib/imersao";
 import { diaHumano, horaHumana } from "@/lib/imersao-pagina";
 
 const LINK = "https://link.canaldoanfitriao.com.br/imersao";
@@ -90,8 +90,15 @@ export async function consultarImersao(
     return JSON.stringify({
       achou_compra: false,
       buscou_por: { email: email || null, telefone_final: tel ? tel.slice(-4) : null, nome: filtros.length ? null : nome || null },
-      dica: "Peça o e-mail usado na compra e consulte de novo. Quem compra agora entra na turma abaixo.",
-      proxima_turma_a_venda: turmaInfo(proxima),
+      ...(vendasImersaoFechadas(new Date(agora))
+        ? {
+            dica: "Peça o e-mail usado na compra e consulte de novo.",
+            vendas: "Inscrições da Imersão fechadas, sem data nova. Não oferecer nem prometer prazo.",
+          }
+        : {
+            dica: "Peça o e-mail usado na compra e consulte de novo. Quem compra agora entra na turma abaixo.",
+            proxima_turma_a_venda: turmaInfo(proxima),
+          }),
     });
   }
   return JSON.stringify({

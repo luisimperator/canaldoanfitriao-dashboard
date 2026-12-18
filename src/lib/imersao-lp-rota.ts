@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { garantirTurma, horaSP, registrarClique, somaDias, turmaParaCompra, turmaPorData } from "@/lib/imersao";
-import { lpHtml, PIXEL_PADRAO, type LpTurma, type Variante } from "@/lib/imersao-lp";
+import { garantirTurma, horaSP, registrarClique, somaDias, turmaParaCompra, turmaPorData, vendasImersaoFechadas } from "@/lib/imersao";
+import { lpFechadaHtml, lpHtml, PIXEL_PADRAO, type LpTurma, type Variante } from "@/lib/imersao-lp";
 import { horaHumana } from "@/lib/imersao-pagina";
 
 // Serve a LP de venda da Imersão A5E numa das versões (longa, curta, adesivos).
@@ -51,7 +51,16 @@ function descreve(
   };
 }
 
+/** Página "Inscrições fechadas" (pausa das vendas): sem data, sem prazo, sem botão; pixel continua. */
+export function servirLpFechada(variante: Variante): Response {
+  return new Response(lpFechadaHtml(process.env.IMERSAO_META_PIXEL_ID?.trim() || PIXEL_PADRAO, variante), {
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
 export async function servirLp(req: NextRequest, variante: Variante): Promise<Response> {
+  // Pausa das vendas (Gusta, 18/12): não cria turma nem conta visita na turma seguinte.
+  if (vendasImersaoFechadas()) return servirLpFechada(variante);
   const params = req.nextUrl.searchParams;
   const turmaData = turmaParaCompra(new Date());
   const supabase = getSupabaseAdmin();

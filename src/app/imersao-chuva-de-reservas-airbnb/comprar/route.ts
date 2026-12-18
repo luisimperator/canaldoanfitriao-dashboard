@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { registrarClique, repassarTodos, turmaParaCompra } from "@/lib/imersao";
+import { registrarClique, repassarTodos, turmaParaCompra, vendasImersaoFechadas } from "@/lib/imersao";
+import { servirLpFechada } from "@/lib/imersao-lp-rota";
 import { paginaAviso } from "@/lib/imersao-pagina";
 
 // Botão "Garantir meu ingresso" da LP: registra o clique (funil da turma) e
@@ -11,6 +12,8 @@ import { paginaAviso } from "@/lib/imersao-pagina";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  // Pausa das vendas (Gusta, 18/12): não manda mais pra Eduzz.
+  if (vendasImersaoFechadas()) return servirLpFechada(req.nextUrl.searchParams.get("v") === "curta" ? "curta" : "longa");
   const params = req.nextUrl.searchParams;
   const checkout = process.env.IMERSAO_CHECKOUT_URL?.trim() || null;
   const destino = checkout ? repassarTodos(params, checkout, ["v"]) : null;
