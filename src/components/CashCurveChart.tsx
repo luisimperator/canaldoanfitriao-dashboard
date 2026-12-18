@@ -15,7 +15,7 @@ import type { ProjecaoCaixa } from "@/lib/politica-distribuicao";
 // o caixa estava gordo e descia quando estava magro, ou seja, o oposto do que
 // um piso de segurança precisa fazer.
 //
-// Com `projecao` (migração 0191) a linha cheia é a MESMA conta da política de
+// Com `projecao` (migração 0193) a linha cheia é a MESMA conta da política de
 // distribuição: além do contratado, soma a venda nova no prazo de cada método
 // (Pix/boleto na hora, cartão ~30 dias depois), a TMB e desconta o gasto de
 // rotina. Antes a curva só tinha o contratado — sem venda nova, sem TMB, sem

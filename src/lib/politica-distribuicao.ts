@@ -35,11 +35,11 @@ export interface PoliticaDistribuicao {
   entradaNovaPorDia?: number;
   /** De onde sai o saldo do dia do vale (migração 0160). */
   composicao?: ComposicaoVale | null;
-  /** Premissas da curva (migração 0191), pra Provisão desenhar a mesma conta. */
+  /** Premissas da curva (migração 0193), pra Provisão desenhar a mesma conta. */
   projecao?: ProjecaoCaixa | null;
 }
 
-/** O que a política soma/desconta dia a dia além do contratado (0191). */
+/** O que a política soma/desconta dia a dia além do contratado (0193). */
 export interface ProjecaoCaixa {
   /** Venda nova por dia (ritmo de crédito da Eduzz × fator da política). */
   novaPorDia: number;
@@ -82,9 +82,11 @@ export interface ComposicaoVale {
   caixaHoje: number;
   /** Vendido/cobrado e ainda não creditado (Eduzz + Asaas), até o vale. */
   entradasContratadas: number;
+  /** Parte disso que são parcelas do Asaas (0194). */
+  entradasAsaas: number;
   /** Vendas que ainda não aconteceram, pela premissa da política. */
   vendasNovas: number;
-  /** Fração da venda nova que cai em até 3 dias (Pix/boleto) e prazo do resto (0191). */
+  /** Fração da venda nova que cai em até 3 dias (Pix/boleto) e prazo do resto (0193). */
   novaFracaoRapida: number;
   novaLagDias: number;
   tmb: number;
@@ -116,6 +118,7 @@ export function parseComposicao(j: unknown): ComposicaoVale | null {
     dias: n("dias"),
     caixaHoje: n("caixa_hoje"),
     entradasContratadas: n("entradas_contratadas"),
+    entradasAsaas: n("entradas_asaas"),
     vendasNovas: n("vendas_novas"),
     novaFracaoRapida: n("nova_fracao_rapida"),
     novaLagDias: n("nova_lag_dias"),

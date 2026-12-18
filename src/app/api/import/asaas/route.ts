@@ -4,7 +4,9 @@ import {
   fetchAsaasBalance,
   fetchAsaasCustomers,
   fetchAsaasPaymentsByCreation,
+  fetchAsaasPaymentsByDue,
   getAsaasConfig,
+  type AsaasPaymentFull,
 } from "@/lib/integrations/asaas";
 import { registrarSaldoAsaas } from "@/lib/asaas-saldo";
 import { notificarVenda } from "@/lib/push";
@@ -45,10 +47,17 @@ export async function GET(req: NextRequest) {
     // O saldo vem junto: é a única batida de hora em hora que fala com o
     // Asaas, e a política de distribuição (SQL) depende desse retrato pra
     // contar o dinheiro que ainda está parado lá. Ver 0044.
-    const [clientes, cobrancas, saldo] = await Promise.all([
+    // Parcelas por vencimento (45 dias atrás até ~13 meses pra frente): as
+    // que faltam de parcelamento criado antes da janela por criação ficavam
+    // com o status congelado, e a distribuição soma as que ainda vão cair
+    // (0194). Falhou? Segue só com a leitura por criação.
+    const [clientes, cobrancas, saldo, porVencimento] = await Promise.all([
       fetchAsaasCustomers(cfg),
       fetchAsaasPaymentsByCreation(cfg, de, ate),
       fetchAsaasBalance(cfg).catch(() => null),
+      fetchAsaasPaymentsByDue(cfg, somaDias(ate, -45), somaDias(ate, 400)).catch(
+        () => [] as AsaasPaymentFull[]
+      ),
     ]);
     if (saldo != null) await registrarSaldoAsaas(saldo, "sync");
 
@@ -69,27 +78,22 @@ export async function GET(req: NextRequest) {
     }
 
     if (cobrancas.length > 0) {
-      const { error } = await admin.from("asaas_cobrancas").upsert(
-        cobrancas.map((p) => ({
-          id: p.id,
-          cliente_id: p.customer ?? null,
-          valor: p.value ?? 0,
-          valor_liquido: p.netValue ?? null,
-          status: p.status ?? null,
-          billing_type: p.billingType ?? null,
-          descricao: p.description ?? null,
-          numero_fatura: p.invoiceNumber ?? null,
-          due_date: p.dueDate ?? null,
-          payment_date: p.paymentDate ?? null,
-          confirmed_date: p.confirmedDate ?? null,
-          credit_date: p.creditDate ?? p.estimatedCreditDate ?? null,
-          raw: p,
-          synced_at: new Date().toISOString(),
-        })),
-        { onConflict: "id" }
-      );
+      const { error } = await admin
+        .from("asaas_cobrancas")
+        .upsert(cobrancas.map(linhaCobranca), { onConflict: "id" });
       if (error) throw new Error(`cobranças: ${error.message}`);
     }
+
+    // Da leitura por vencimento, só ATUALIZA o que já está no banco: cobrança
+    // nova entra pela leitura por criação. Inserir aqui uma parcela solta de
+    // parcelamento antigo faria o casamento de vendas abaixo ver o
+    // parcelamento pela metade (âncora errada, venda e aviso repetidos).
+    // Erro aqui não derruba o sync: a parcela não atualizada fica velha e a
+    // distribuição deixa de contá-la depois de 26 h (asaas_a_receber).
+    const atualizadas = await atualizarParcelasExistentes(
+      admin,
+      porVencimento.filter((p) => !cobrancas.some((c) => c.id === p.id))
+    ).catch((e: unknown) => (e instanceof Error ? e.message : "erro ao atualizar parcelas"));
 
     // Venda direta no Asaas (referência "<PRODUTO>-<vendedor>-..."), antes do
     // casamento: sem isso ela podia ser pendurada numa compra antiga do mesmo
@@ -117,6 +121,7 @@ export async function GET(req: NextRequest) {
       ok: true,
       clientes: clientes.length,
       cobrancas: cobrancas.length,
+      parcelas_atualizadas: atualizadas,
       saldo,
       diretas: diretas ?? [],
       atribuidas: casados ?? [],
@@ -131,6 +136,58 @@ export async function GET(req: NextRequest) {
 }
 
 type Admin = NonNullable<ReturnType<typeof getSupabaseAdmin>>;
+
+function somaDias(iso: string, n: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function linhaCobranca(p: AsaasPaymentFull) {
+  return {
+    id: p.id,
+    cliente_id: p.customer ?? null,
+    valor: p.value ?? 0,
+    valor_liquido: p.netValue ?? null,
+    status: p.status ?? null,
+    billing_type: p.billingType ?? null,
+    descricao: p.description ?? null,
+    numero_fatura: p.invoiceNumber ?? null,
+    due_date: p.dueDate ?? null,
+    payment_date: p.paymentDate ?? null,
+    confirmed_date: p.confirmedDate ?? null,
+    credit_date: p.creditDate ?? p.estimatedCreditDate ?? null,
+    raw: p,
+    synced_at: new Date().toISOString(),
+  };
+}
+
+async function atualizarParcelasExistentes(
+  admin: Admin,
+  pagamentos: AsaasPaymentFull[]
+): Promise<number> {
+  let n = 0;
+  for (let i = 0; i < pagamentos.length; i += 100) {
+    const lote = pagamentos.slice(i, i + 100);
+    const { data, error } = await admin
+      .from("asaas_cobrancas")
+      .select("id")
+      .in(
+        "id",
+        lote.map((p) => p.id)
+      );
+    if (error) throw new Error(`parcelas: ${error.message}`);
+    const existentes = new Set((data ?? []).map((r) => r.id as string));
+    const linhas = lote.filter((p) => existentes.has(p.id)).map(linhaCobranca);
+    if (linhas.length === 0) continue;
+    const { error: erroUp } = await admin
+      .from("asaas_cobrancas")
+      .upsert(linhas, { onConflict: "id" });
+    if (erroUp) throw new Error(`parcelas: ${erroUp.message}`);
+    n += linhas.length;
+  }
+  return n;
+}
 
 // Push "Venda nova" das vendas que o sync acabou de registrar a partir do
 // Asaas. Valor: o total do parcelamento, que é o valor gravado na venda.

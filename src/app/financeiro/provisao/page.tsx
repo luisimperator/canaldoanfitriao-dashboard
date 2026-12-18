@@ -467,7 +467,9 @@ export default async function ProvisaoPage({
           <p className="mb-3 text-xs text-slate-400 dark:text-zinc-500">
             Cobranças ainda não pagas ({aVencerCobrancas}), assumindo pagamento no vencimento.
             Eduzz: mediana real por método ({lagLabel}).
-            {asaas.ok && <> Asaas: cartão ~30d, Pix/boleto ~1d.</>}
+            {asaas.ok && (
+              <> Asaas: parcelas lidas de hora em hora, Pix no vencimento, boleto 1 dia depois, cartão +30d.</>
+            )}
           </p>
           <ProvisaoRows dias={vencerAll} hoje={p.hoje} tone="amber" />
         </Card>

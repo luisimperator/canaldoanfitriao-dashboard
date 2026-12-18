@@ -232,6 +232,12 @@ export function CardDistribuicao({
               rotulo="+ Já vendido, ainda vai cair (Eduzz + Asaas)"
               valor={`+ ${brl(p.composicao.entradasContratadas)}`}
             />
+            {p.composicao.entradasAsaas > 0 && (
+              <div className="-mt-0.5 text-[11px] text-slate-500 dark:text-zinc-400">
+                desses, {brl(p.composicao.entradasAsaas)} são parcelas do Asaas (boleto parcelado e
+                cartão)
+              </div>
+            )}
             <div className="-mx-2 rounded-md bg-emerald-100/70 dark:bg-emerald-500/10 px-2 py-1">
               <Linha
                 rotulo="+ Vendas novas projetadas"
