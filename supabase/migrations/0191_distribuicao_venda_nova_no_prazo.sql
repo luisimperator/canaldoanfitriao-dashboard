@@ -123,7 +123,7 @@ as $function$
                 else (select d0 from h) end as ate
   ),
   rotina as (select despesa_rotina_mensal() / 30.0 as por_dia),
-  -- Venda nova (0190): o ritmo de crédito da Eduzz × o fator da política,
+  -- Venda nova (0191): o ritmo de crédito da Eduzz × o fator da política,
   -- mas no prazo de cada método. Pix/boleto caem em até 3 dias; cartão cai
   -- ~30 dias depois — e o cartão vendido nos últimos 30 dias já está nas
   -- liberações pagas (entradas). Somar o ritmo cheio desde hoje contava esse
@@ -206,7 +206,7 @@ as $function$
     'saidas_previstas_periodo', (select coalesce(round(sum(valor)), 0) from saidas_cad),
     'saidas_vencidas', (select coalesce(round(sum(valor)), 0) from saidas_cad where dia < (select d0 from h)),
     'entradas_contratadas_periodo', (select coalesce(round(sum(valor)), 0) from entradas where dia > (select d0 from h)),
-    -- Premissas da curva pra Provisão desenhar a mesma conta dia a dia (0190).
+    -- Premissas da curva pra Provisão desenhar a mesma conta dia a dia (0191).
     'projecao', jsonb_build_object(
       'nova_por_dia', round((select por_dia from nova), 2),
       'nova_fracao_rapida', round((select rapida from nova), 4),

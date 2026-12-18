@@ -35,11 +35,11 @@ export interface PoliticaDistribuicao {
   entradaNovaPorDia?: number;
   /** De onde sai o saldo do dia do vale (migração 0160). */
   composicao?: ComposicaoVale | null;
-  /** Premissas da curva (migração 0190), pra Provisão desenhar a mesma conta. */
+  /** Premissas da curva (migração 0191), pra Provisão desenhar a mesma conta. */
   projecao?: ProjecaoCaixa | null;
 }
 
-/** O que a política soma/desconta dia a dia além do contratado (0190). */
+/** O que a política soma/desconta dia a dia além do contratado (0191). */
 export interface ProjecaoCaixa {
   /** Venda nova por dia (ritmo de crédito da Eduzz × fator da política). */
   novaPorDia: number;
@@ -84,7 +84,7 @@ export interface ComposicaoVale {
   entradasContratadas: number;
   /** Vendas que ainda não aconteceram, pela premissa da política. */
   vendasNovas: number;
-  /** Fração da venda nova que cai em até 3 dias (Pix/boleto) e prazo do resto (0190). */
+  /** Fração da venda nova que cai em até 3 dias (Pix/boleto) e prazo do resto (0191). */
   novaFracaoRapida: number;
   novaLagDias: number;
   tmb: number;
