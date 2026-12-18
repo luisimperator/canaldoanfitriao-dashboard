@@ -105,7 +105,7 @@ export default async function FichaAlunoPage({ params }: { params: Promise<{ id:
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <Card title="Números de cada mês">
             {metricas.length === 0 ? (
               <p className="text-sm text-ink-2">O aluno ainda não passou números pro Max.</p>
@@ -173,7 +173,7 @@ export default async function FichaAlunoPage({ params }: { params: Promise<{ id:
           </Card>
         </div>
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <Card title="Dados coletados pelo Max">
             {fatos.length === 0 ? (
               <p className="text-sm text-ink-2">O Max ainda não coletou dados desta pessoa.</p>
