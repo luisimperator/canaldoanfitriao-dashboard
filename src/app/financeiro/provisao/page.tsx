@@ -71,7 +71,9 @@ export default async function ProvisaoPage({
         getSaidasInter(p.hoje),
         getProvisaoAsaas(p.hoje),
         getDistribuicao(),
-        verProximo ? getDistribuicaoProxima() : Promise.resolve(null),
+        // sempre: além do seletor, a curva usa as contas estimadas dos meses
+        // sem linha (Meta, Simples) e a prévia do mês seguinte
+        getDistribuicaoProxima(),
       ])
     : [
         { ok: false, saidas: [] as never[] },
@@ -167,6 +169,28 @@ export default async function ProvisaoPage({
       .map((s) => s.id)
   );
   const programadas = p.saidasProgramadas.filter((s) => !agendadasNoInter.has(s.id));
+
+  // Só na curva: o que a prévia do mês que vem estima pros meses que ainda não
+  // têm linha (fatura da Meta, Simples) e a própria prévia do mês que vem.
+  // Sem isso a linha subia reto depois da última conta cadastrada, como se
+  // março não tivesse fatura nenhuma. A distribuição deste mês já está acima.
+  const saidasEstimadas = proxima
+    ? [
+        ...proxima.extras
+          .filter((e) => e.tipo !== "distribuicao" && e.dia >= p.hoje)
+          .map((e) => ({ dia: e.dia, valor: e.valor, nome: `${e.descricao} (estimativa)` })),
+        ...(proxima.status.valor > 0 &&
+        (!distrib || proxima.status.dataDistribuicao > distrib.dataDistribuicao)
+          ? [
+              {
+                dia: proxima.status.dataDistribuicao,
+                valor: proxima.status.valor,
+                nome: "Distribuição sócios (prévia do mês seguinte)",
+              },
+            ]
+          : []),
+      ]
+    : [];
 
   // saídas previstas = agendados no Inter (boletos/pagamentos) + manuais
   //                    + a retirada dos sócios
@@ -366,8 +390,10 @@ export default async function ProvisaoPage({
               nome: s.prevista ? `${s.descricao} (previsão)` : s.descricao,
             })),
             ...saidaDistribuicao,
+            ...saidasEstimadas,
           ]}
           evento={EVENTO}
+          projecao={politica?.projecao ?? null}
           colchao={
             politica
               ? {
@@ -381,19 +407,36 @@ export default async function ProvisaoPage({
           }
         />
         <p className="mt-2 text-xs text-slate-400 dark:text-zinc-500">
-          Saldo dia a dia = disponível agora + liberações previstas − saídas previstas. A linha
-          tracejada é o colchão que a política de caixa exige (o maior entre o piso operacional
-          e o cofre acumulado); se o saldo se aproxima dela, é disrupção de caixa à vista —
-          antecipe recebíveis ou reagende saídas antes do vale.
+          {politica?.projecao ? (
+            <>
+              Saldo dia a dia = disponível agora + liberações já vendidas + vendas novas na média
+              ({brl(politica.projecao.novaPorDia * 30)}/mês: Pix/boleto entra na hora, cartão só
+              depois de {politica.projecao.novaLagDias} dias) + TMB − gasto de rotina (
+              {brl(politica.projecao.rotinaPorDia * 30)}/mês) − saídas previstas. É a mesma conta
+              da distribuição. A tracejada cinza é o teste de estresse: se não entrar mais nenhuma
+              venda. A tracejada laranja é o colchão que a política exige (o maior entre o piso
+              operacional e o cofre acumulado); se o saldo se aproxima dela, antecipe recebíveis ou
+              reagende saídas antes do vale.
+            </>
+          ) : (
+            <>
+              Saldo dia a dia = disponível agora + liberações previstas − saídas previstas (sem
+              vendas novas, TMB nem gasto de rotina: a política de distribuição não respondeu). A
+              tracejada é o colchão que a política de caixa exige.
+            </>
+          )}
           {saidaDistribuicao.length > 0 && distrib && (
             <>
               {" "}
               O degrau de {shortDate(distrib.dataDistribuicao)} é a retirada dos sócios
               ({brl(distrib.valor)}
               {distrib.fechado ? ", cravada" : ", prévia — muda até " + shortDate(distrib.dataFechamento)}).
-              {" "}A curva só tem o que já está contratado ou agendado; a conta da distribuição
-              também soma a média de vendas novas e da TMB e desconta a média do gasto de
-              rotina, por isso o saldo dela depois da retirada é diferente do daqui.
+            </>
+          )}
+          {saidasEstimadas.length > 0 && (
+            <>
+              {" "}Depois da última conta cadastrada, a curva usa as estimativas da prévia do mês
+              seguinte (fatura da Meta e Simples dos meses sem linha, e a própria prévia).
             </>
           )}
         </p>

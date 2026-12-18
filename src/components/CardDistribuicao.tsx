@@ -242,6 +242,13 @@ export function CardDistribuicao({
                 {brl((p.entradaNovaPorDia ?? 0) * 30)}/mês ·{" "}
                 {pct(p.composicao.fatorReceitaNova)} do que a Eduzz liberou por dia nos últimos
                 60 dias ({brl(p.composicao.ritmoCreditoDia)}/dia) — conservador de propósito
+                {p.composicao.novaLagDias > 0 && (
+                  <>
+                    {" "}· no prazo de cada método: Pix/boleto ({pct(p.composicao.novaFracaoRapida)}) entra
+                    na hora, cartão ({pct(1 - p.composicao.novaFracaoRapida)}) só depois de{" "}
+                    {p.composicao.novaLagDias} dias — o cartão já vendido está em &ldquo;ainda vai cair&rdquo;
+                  </>
+                )}
               </div>
             </div>
             {p.composicao.tmb > 0 && (
