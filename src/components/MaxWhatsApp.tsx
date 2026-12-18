@@ -270,6 +270,15 @@ export function MaxWhatsApp() {
     };
   }, [carregarLista]);
 
+  // Link direto pra uma conversa (/whatsapp-max?contato=<id>), usado pela
+  // ficha do aluno (/alunos/<id>).
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("contato");
+    if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return;
+    const t = setTimeout(() => setAtiva(id), 0);
+    return () => clearTimeout(t);
+  }, []);
+
   useEffect(() => {
     if (!ativa) return;
     const puxar = () => carregarConversa(ativa);

@@ -70,8 +70,18 @@ export const APLIC_TAB: TabDef = {
   section: "Comercial",
 };
 
+// Alunos (Gusta, 18/12): lista e ficha de cada aluno com o que o Max coletou
+// (dados, números do mês, anúncios, aulas indicadas) e as compras. Só gestor;
+// o banco também trava (funções alunos_lista/alunos_ficha checam o gestor).
+export const ALUNOS_TAB: TabDef = {
+  href: "/alunos",
+  label: "Alunos",
+  icon: "☺",
+  section: "Painel",
+};
+
 /** Abas só de gestor (admin). */
-export const ADMIN_ONLY_TABS: TabDef[] = [DIAG_TAB, APLIC_TAB, ADMIN_TAB];
+export const ADMIN_ONLY_TABS: TabDef[] = [ALUNOS_TAB, DIAG_TAB, APLIC_TAB, ADMIN_TAB];
 
 export const ALL_TAB_HREFS = TABS.map((t) => t.href);
 
