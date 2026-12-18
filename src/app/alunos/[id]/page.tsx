@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Card, KpiCard, PageHeader } from "@/components/ui";
 import { AlunoNumeros } from "@/components/AlunoNumeros";
+import { AlunoImoveisPerfil } from "@/components/AlunoImoveisPerfil";
 import { getAccess, getServerSupabase } from "@/lib/supabase-server";
 import { brl } from "@/lib/format";
 import {
@@ -9,9 +10,11 @@ import {
   anunciosDoAluno,
   aulasIndicadas,
   dataBr,
+  mudancaAnuncios,
   quando,
   valorFato,
   type FichaAluno,
+  type ImoveisMes,
 } from "@/lib/alunos";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +52,8 @@ export default async function FichaAlunoPage({ params }: { params: Promise<{ id:
   const ok = /^[0-9a-f-]{36}$/i.test(id);
   const { data } = ok ? await sb.rpc("alunos_ficha", { p_contact: id }) : { data: null };
   const f = data as FichaAluno | null;
+  const { data: imvData } = ok && f ? await sb.rpc("alunos_imoveis_historico", { p_contact: id }) : { data: null };
+  const imoveis = ((imvData as ImoveisMes[] | null) ?? []).filter((x) => x.plataforma === "airbnb");
   if (!f) {
     return (
       <div>
@@ -71,6 +76,11 @@ export default async function FichaAlunoPage({ params }: { params: Promise<{ id:
   const anuncios = anunciosDoAluno(f.anuncios);
   const pagas = f.compras.filter((c) => c.paga);
   const totalPago = pagas.reduce((s, c) => s + Number(c.valor ?? 0), 0);
+  const imvOk = imoveis.filter((x) => x.erro == null && x.qtd != null);
+  const imvUlt = imvOk.at(-1);
+  const imvAnt = imvOk.at(-2);
+  const imvMud = imvUlt ? mudancaAnuncios(imvAnt?.ids, imvUlt.ids) : null;
+  const imvErro = imoveis.at(-1)?.erro ?? null;
 
   return (
     <div className="space-y-5">
@@ -207,6 +217,99 @@ export default async function FichaAlunoPage({ params }: { params: Promise<{ id:
                 </ul>
               </div>
             )}
+          </Card>
+
+          <Card title="Imóveis no perfil (mês a mês)">
+            {imoveis.length === 0 ? (
+              <p className="text-sm text-ink-2">Ainda não medido (precisa de um link de Airbnb do aluno na conversa).</p>
+            ) : !imvUlt ? (
+              <p className="text-sm text-ink-2">Não deu pra medir: {imvErro}.</p>
+            ) : (
+              <>
+                <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+                  <span className="text-2xl font-semibold tabular-nums text-ink">{imvUlt.qtd}</span>
+                  <span className="text-ink-2">
+                    {imvUlt.qtd === 1 ? "anúncio" : "anúncios"} em {mesBr(imvUlt.mes)}
+                    {imvAnt && imvAnt.qtd != null && imvUlt.qtd! !== imvAnt.qtd && (
+                      <span className={imvUlt.qtd! > imvAnt.qtd ? " text-emerald-600" : " text-rose-600"}>
+                        {" "}
+                        {imvUlt.qtd! > imvAnt.qtd ? "▲ +" : "▼ "}
+                        {imvUlt.qtd! - imvAnt.qtd} desde {mesBr(imvAnt.mes).toLowerCase()}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                {imvOk.length > 1 && (
+                  <AlunoImoveisPerfil dados={imvOk.map((x) => ({ mes: x.mes, qtd: x.qtd ?? 0 }))} />
+                )}
+                <dl className="mt-3 space-y-1.5 text-sm">
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-ink-2">Perfil</dt>
+                    <dd className="text-right">
+                      {imvUlt.perfil_url ? (
+                        <a href={imvUlt.perfil_url} target="_blank" rel="noreferrer" className="text-ink hover:underline">
+                          {imvUlt.perfil_nome ?? "Anfitrião"} no Airbnb
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                      <span className="block text-[11px] text-ink-2">
+                        {imvUlt.origem === "perfil" ? "link do perfil mandado pelo aluno" : "achado pelo anúncio que o aluno mandou"}
+                      </span>
+                    </dd>
+                  </div>
+                  {imvUlt.nota != null && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-ink-2">Nota média dos anúncios</dt>
+                      <dd className="tabular-nums">{Number(imvUlt.nota).toLocaleString("pt-BR")}</dd>
+                    </div>
+                  )}
+                  {imvUlt.avaliacoes != null && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-ink-2">Comentários no perfil</dt>
+                      <dd className="tabular-nums">{imvUlt.avaliacoes.toLocaleString("pt-BR")}</dd>
+                    </div>
+                  )}
+                  {imvUlt.superhost && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-ink-2">Superhost</dt>
+                      <dd>sim</dd>
+                    </div>
+                  )}
+                </dl>
+                {imvAnt && imvMud && (imvMud.entraram.length > 0 || imvMud.sairam.length > 0) && (
+                  <div className="mt-3 text-xs text-ink-2">
+                    {imvMud.entraram.length > 0 && (
+                      <div>
+                        Entraram:{" "}
+                        {imvMud.entraram.map((x) => (
+                          <a key={x} href={`https://www.airbnb.com.br/rooms/${x}`} target="_blank" rel="noreferrer" className="mr-2 underline">
+                            {x}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                    {imvMud.sairam.length > 0 && (
+                      <div>
+                        Saíram:{" "}
+                        {imvMud.sairam.map((x) => (
+                          <a key={x} href={`https://www.airbnb.com.br/rooms/${x}`} target="_blank" rel="noreferrer" className="mr-2 underline">
+                            {x}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {imoveis.at(-1)?.links_booking?.length ? (
+                  <p className="mt-2 text-xs text-ink-2">Também tem link de Booking (ainda sem contagem).</p>
+                ) : null}
+              </>
+            )}
+            <p className="mt-3 text-xs text-ink-2">
+              Lido uma vez por mês na página pública do anfitrião no Airbnb (só leitura, sem login).
+              {imvUlt ? ` Última medição ${quando(imvUlt.medido_em, false)}.` : ""}
+            </p>
           </Card>
 
           <Card title="Imóveis e anúncios">

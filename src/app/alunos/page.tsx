@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Card, PageHeader } from "@/components/ui";
 import { getAccess, getServerSupabase } from "@/lib/supabase-server";
-import { FILTROS_PRODUTO, dataBr, quando, type AlunoLinha } from "@/lib/alunos";
+import { FILTROS_PRODUTO, dataBr, quando, type AlunoLinha, type ImoveisResumo } from "@/lib/alunos";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Alunos", robots: { index: false, follow: false } };
@@ -56,6 +56,8 @@ export default async function AlunosPage({
     p_offset: (pagina - 1) * POR_PAGINA,
   });
   const linhas = (data as AlunoLinha[] | null) ?? [];
+  const { data: imvData } = await sb.rpc("alunos_imoveis_resumo");
+  const imv = new Map(((imvData as ImoveisResumo[] | null) ?? []).map((r) => [r.contact_id, r]));
   const total = linhas[0]?.total ?? 0;
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
 
@@ -102,6 +104,9 @@ export default async function AlunosPage({
                   <th className="py-2 pr-3 font-medium">Nome</th>
                   <th className="py-2 pr-3 font-medium">Cidade</th>
                   <th className="py-2 pr-3 font-medium">Imóveis</th>
+                  <th className="py-2 pr-3 font-medium" title="Anúncios ativos na página pública do anfitrião no Airbnb (medição mensal)">
+                    Imóveis no perfil
+                  </th>
                   <th className="py-2 pr-3 font-medium">Papel</th>
                   <th className="py-2 pr-3 font-medium">Comprou</th>
                   <th className="py-2 pr-3 font-medium">Último contato</th>
@@ -119,6 +124,23 @@ export default async function AlunosPage({
                     </td>
                     <td className="py-2 pr-3">{a.cidade ?? "—"}</td>
                     <td className="py-2 pr-3">{a.imoveis ?? "—"}</td>
+                    <td className="whitespace-nowrap py-2 pr-3 tabular-nums">
+                      {(() => {
+                        const r = imv.get(a.contact_id);
+                        if (!r) return <span className="text-ink-2">—</span>;
+                        const d = r.qtd_anterior != null ? r.qtd - r.qtd_anterior : 0;
+                        return (
+                          <>
+                            {r.qtd}
+                            {d !== 0 && (
+                              <span className={`ml-1 text-[11px] ${d > 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                                {d > 0 ? `▲ +${d}` : `▼ ${d}`}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
+                    </td>
                     <td className="py-2 pr-3">{a.papel ?? "—"}</td>
                     <td className="py-2 pr-3">
                       {a.produtos.length === 0 ? (
