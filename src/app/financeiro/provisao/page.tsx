@@ -366,7 +366,7 @@ export default async function ProvisaoPage({
         </div>
       )}
 
-      <Card title="Curva de caixa projetada" className="mb-4">
+      <Card title="Curva de caixa projetada · próximos 60 dias" className="mb-4">
         <CashCurveChart
           hoje={p.hoje}
           disponivel={disponivel}
