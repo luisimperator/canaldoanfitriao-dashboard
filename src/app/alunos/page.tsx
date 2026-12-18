@@ -1,0 +1,176 @@
+import Link from "next/link";
+import { Card, PageHeader } from "@/components/ui";
+import { getAccess, getServerSupabase } from "@/lib/supabase-server";
+import { FILTROS_PRODUTO, dataBr, quando, type AlunoLinha } from "@/lib/alunos";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Alunos", robots: { index: false, follow: false } };
+
+// Alunos (Gusta, 18/12: "coletar os dados dos clientes pra ir tendo cases ao
+// longo do tempo"). Todo mundo que conversou com o Max, com o que ele coletou
+// e as compras. Só gestor (app_access.is_admin): o porteiro (src/proxy.ts)
+// barra a rota, a página confere de novo e a função alunos_lista só devolve
+// linha pra gestor. Leitura com a sessão de quem está logado, nunca com a
+// service role.
+
+const POR_PAGINA = 100;
+
+function Restrito() {
+  return (
+    <div>
+      <PageHeader title="Alunos" />
+      <Card>
+        <p className="text-sm text-ink-2">Esta área é restrita aos gestores.</p>
+      </Card>
+    </div>
+  );
+}
+
+function urlCom(base: { q?: string; produto?: string; pagina?: number }) {
+  const p = new URLSearchParams();
+  if (base.q) p.set("q", base.q);
+  if (base.produto) p.set("produto", base.produto);
+  if (base.pagina && base.pagina > 1) p.set("pagina", String(base.pagina));
+  const s = p.toString();
+  return s ? `/alunos?${s}` : "/alunos";
+}
+
+export default async function AlunosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; produto?: string; pagina?: string }>;
+}) {
+  const access = await getAccess();
+  if (!access.isAdmin) return <Restrito />;
+  const sb = await getServerSupabase();
+  if (!sb) return <Restrito />;
+  const sp = await searchParams;
+  const q = (sp.q ?? "").trim().slice(0, 80);
+  const produto = FILTROS_PRODUTO.some((f) => f.id === sp.produto) ? sp.produto! : "";
+  const pagina = Math.max(1, Number.parseInt(sp.pagina ?? "1", 10) || 1);
+
+  const { data, error } = await sb.rpc("alunos_lista", {
+    p_busca: q || null,
+    p_produto: produto || null,
+    p_limite: POR_PAGINA,
+    p_offset: (pagina - 1) * POR_PAGINA,
+  });
+  const linhas = (data as AlunoLinha[] | null) ?? [];
+  const total = linhas[0]?.total ?? 0;
+  const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Alunos"
+        subtitle="Todo mundo que conversou com o Max: o que ele coletou (cidade, imóveis, papel, números do mês) e o que comprou. Clique no nome pra ver a ficha e a evolução. Só gestores veem."
+      />
+      <form action="/alunos" className="flex flex-wrap items-center gap-2">
+        <input
+          name="q"
+          defaultValue={q}
+          placeholder="Buscar por nome, telefone ou e-mail"
+          className="min-w-0 flex-1 rounded-full border border-line bg-surface px-4 py-2 text-sm text-ink placeholder:text-ink-2 sm:max-w-sm"
+        />
+        {produto && <input type="hidden" name="produto" value={produto} />}
+        <button className="rounded-full bg-ink px-4 py-2 text-sm font-medium text-surface">Buscar</button>
+      </form>
+      <div className="flex flex-wrap gap-2 text-sm">
+        {[{ id: "", label: "Todos" }, ...FILTROS_PRODUTO].map((f) => (
+          <Link
+            key={f.id || "todos"}
+            href={urlCom({ q, produto: f.id })}
+            className={`rounded-full border px-3 py-1 ${produto === f.id ? "border-ink bg-ink text-surface" : "border-line text-ink-2"}`}
+          >
+            {f.label}
+          </Link>
+        ))}
+        <span className="self-center text-xs text-ink-2">
+          {total.toLocaleString("pt-BR")} {total === 1 ? "pessoa" : "pessoas"}
+        </span>
+      </div>
+      <Card>
+        {error ? (
+          <p className="text-sm text-rose-600">Não consegui carregar a lista ({error.message}).</p>
+        ) : linhas.length === 0 ? (
+          <p className="text-sm text-ink-2">Ninguém encontrado.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs text-ink-2">
+                <tr>
+                  <th className="py-2 pr-3 font-medium">Nome</th>
+                  <th className="py-2 pr-3 font-medium">Cidade</th>
+                  <th className="py-2 pr-3 font-medium">Imóveis</th>
+                  <th className="py-2 pr-3 font-medium">Papel</th>
+                  <th className="py-2 pr-3 font-medium">Comprou</th>
+                  <th className="py-2 pr-3 font-medium">Último contato</th>
+                  <th className="py-2 font-medium">Números</th>
+                </tr>
+              </thead>
+              <tbody>
+                {linhas.map((a) => (
+                  <tr key={a.contact_id} className="border-t border-line align-top">
+                    <td className="py-2 pr-3">
+                      <Link href={`/alunos/${a.contact_id}`} className="font-medium text-ink hover:underline">
+                        {a.nome ?? "(sem nome)"}
+                      </Link>
+                      <span className="block text-xs text-ink-2">{a.telefone}</span>
+                    </td>
+                    <td className="py-2 pr-3">{a.cidade ?? "—"}</td>
+                    <td className="py-2 pr-3">{a.imoveis ?? "—"}</td>
+                    <td className="py-2 pr-3">{a.papel ?? "—"}</td>
+                    <td className="py-2 pr-3">
+                      {a.produtos.length === 0 ? (
+                        <span className="text-ink-2">—</span>
+                      ) : (
+                        <span className="flex flex-wrap gap-1">
+                          {a.produtos.map((p) => (
+                            <span
+                              key={p.p}
+                              className="whitespace-nowrap rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] text-ink dark:bg-zinc-800"
+                              title={`primeira compra ${dataBr(p.d)}`}
+                            >
+                              {p.p} · {dataBr(p.d)}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap py-2 pr-3 text-ink-2">{quando(a.ultimo_contato)}</td>
+                    <td className="whitespace-nowrap py-2">
+                      {a.meses_com_numeros > 0 ? (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+                          {a.meses_com_numeros} {a.meses_com_numeros === 1 ? "mês" : "meses"}
+                        </span>
+                      ) : (
+                        <span className="text-ink-2">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      {paginas > 1 && (
+        <div className="flex items-center justify-center gap-3 text-sm">
+          {pagina > 1 && (
+            <Link href={urlCom({ q, produto, pagina: pagina - 1 })} className="rounded-full border border-line px-3 py-1 text-ink-2">
+              ← Anterior
+            </Link>
+          )}
+          <span className="text-ink-2">
+            Página {pagina} de {paginas}
+          </span>
+          {pagina < paginas && (
+            <Link href={urlCom({ q, produto, pagina: pagina + 1 })} className="rounded-full border border-line px-3 py-1 text-ink-2">
+              Próxima →
+            </Link>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
