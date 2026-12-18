@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { brl } from "@/lib/format";
+import type { ProjecaoCaixa } from "@/lib/politica-distribuicao";
 
 // Curva de caixa projetada: saldo dia a dia (disponível + entradas previstas
 // − saídas previstas), com barras de entrada, marcadores de saída, linha do
@@ -13,6 +14,14 @@ import { brl } from "@/lib/format";
 // maior) — antes essa linha era "10% do disponível", um piso que subia quando
 // o caixa estava gordo e descia quando estava magro, ou seja, o oposto do que
 // um piso de segurança precisa fazer.
+//
+// Com `projecao` (migração 0193) a linha cheia é a MESMA conta da política de
+// distribuição: além do contratado, soma a venda nova no prazo de cada método
+// (Pix/boleto na hora, cartão ~30 dias depois), a TMB e desconta o gasto de
+// rotina. Antes a curva só tinha o contratado — sem venda nova, sem TMB, sem
+// rotina — e a distribuição somava venda nova sem prazo; as duas discordavam e
+// a curva furava o zero depois da retirada (Fernando, 18/12). A tracejada é o
+// teste de estresse: só o que já foi vendido, sem venda nova nenhuma.
 
 interface Fluxo {
   dia: string; // YYYY-MM-DD
@@ -46,6 +55,7 @@ export function CashCurveChart({
   saidas,
   evento,
   colchao,
+  projecao,
 }: {
   hoje: string;
   disponivel: number;
@@ -54,6 +64,8 @@ export function CashCurveChart({
   evento?: { dia: string; label: string };
   /** Piso que a política de caixa exige (piso operacional ou cofre acumulado). */
   colchao?: { valor: number; label: string };
+  /** Premissas da política: venda nova, TMB e rotina dia a dia. */
+  projecao?: ProjecaoCaixa | null;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(680);
@@ -93,21 +105,59 @@ export function CashCurveChart({
     fluxosDe.set(s.dia, l);
   }
 
-  // série diária do saldo projetado
-  const dias: { dia: string; saldo: number; entrada: number; saida: number }[] = [];
-  let saldo = disponivel;
+  // série diária do saldo projetado. `saldo` = linha cheia (contratado +
+  // premissas da política); `semVendas` = tracejada (sem venda nova).
+  type Dia = {
+    dia: string;
+    saldo: number;
+    semVendas: number;
+    entrada: number;
+    saida: number;
+    nova: number;
+    tmb: number;
+    rotina: number;
+  };
+  const tmbPrevDe = new Map<string, number>();
+  for (const t of projecao?.tmbPrevisao ?? []) tmbPrevDe.set(t.dia, (tmbPrevDe.get(t.dia) ?? 0) + t.valor);
+  const dias: Dia[] = [];
+  let contratado = disponivel;
+  let tmbPrev = 0;
   for (let i = 0; i <= totalDias; i++) {
     const dia = addDias(hoje, i);
     const entrada = entradaDe.get(dia) ?? 0;
     const saida = saidaDe.get(dia) ?? 0;
-    saldo += entrada - saida;
-    dias.push({ dia, saldo, entrada, saida });
+    contratado += entrada - saida;
+    let nova = 0;
+    let tmb = 0;
+    let rotina = 0;
+    if (projecao) {
+      const r = projecao.novaFracaoRapida;
+      nova = projecao.novaPorDia * (r * i + (1 - r) * Math.max(i - projecao.novaLagDias, 0));
+      if (i > 0) tmbPrev += tmbPrevDe.get(dia) ?? 0;
+      const depoisDaPrevisao = projecao.tmbCobreAte ? Math.max(diffDias(dia, projecao.tmbCobreAte), 0) : i;
+      tmb = projecao.tmbParado + tmbPrev + projecao.tmbPorDia * depoisDaPrevisao;
+      rotina = projecao.rotinaPorDia * i;
+    }
+    dias.push({
+      dia,
+      saldo: contratado + nova + tmb - rotina,
+      semVendas: contratado + tmb - rotina,
+      entrada,
+      saida,
+      nova,
+      tmb,
+      rotina,
+    });
   }
 
   const piso = colchao ? Math.round(colchao.valor) : null;
   const menor = dias.reduce((a, d) => (d.saldo < a.saldo ? d : a), dias[0]);
+  // A escala segue a linha cheia: a tracejada (sem venda nenhuma) despenca
+  // mês a mês e, se entrasse na escala, espremia a curva real num canto.
+  // Ela sai pelo pé do gráfico (clip) e o valor dela fica no tooltip.
   const maxSaldo = Math.max(...dias.map((d) => d.saldo), piso ?? 0);
   const minSaldo = Math.min(...dias.map((d) => d.saldo), 0);
+  const estreito = width < 520;
   const maxEntrada = Math.max(...dias.map((d) => d.entrada), 1);
 
   const innerW = width - M_X * 2;
@@ -118,6 +168,18 @@ export function CashCurveChart({
   const baseY = M_TOP + innerH;
 
   const linha = dias.map((d, i) => `${i === 0 ? "M" : "L"} ${xOf(d.dia).toFixed(1)} ${yOf(d.saldo).toFixed(1)}`).join(" ");
+  const linhaSemVendas = projecao
+    ? dias.map((d, i) => `${i === 0 ? "M" : "L"} ${xOf(d.dia).toFixed(1)} ${yOf(d.semVendas).toFixed(1)}`).join(" ")
+    : null;
+
+  // eixo de valores: ~4 faixas em passo "redondo" (10k, 20k, 25k, 50k, 100k…)
+  const ticksY: number[] = [];
+  {
+    const bruto = span / 4;
+    const mag = 10 ** Math.floor(Math.log10(Math.max(bruto, 1)));
+    const passo = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((p) => p >= bruto) ?? 10 * mag;
+    for (let v = Math.ceil(minSaldo / passo) * passo; v <= maxSaldo; v += passo) ticksY.push(v);
+  }
   const area = `${linha} L ${xOf(dias[dias.length - 1].dia).toFixed(1)} ${baseY} L ${M_X} ${baseY} Z`;
 
   // segundas-feiras pro eixo
@@ -148,7 +210,8 @@ export function CashCurveChart({
     const postos: number[] = [];
     for (const c of candidatos) {
       const x = xOf(c.dia);
-      if (postos.every((p) => Math.abs(p - x) >= 62)) {
+      if (estreito && marcas.length >= 4) break;
+      if (postos.every((p) => Math.abs(p - x) >= (estreito ? 70 : 62))) {
         postos.push(x);
         marcas.push(c);
       }
@@ -170,6 +233,9 @@ export function CashCurveChart({
     <div ref={wrapRef} className="relative">
       <svg width={width} height={H} className="block">
         <defs>
+          <clipPath id="cc-plot">
+            <rect x={0} y={M_TOP - 12} width={width} height={baseY - M_TOP + 12} />
+          </clipPath>
           <linearGradient id="ccg" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#059669" stopOpacity="0.22" />
             <stop offset="100%" stopColor="#059669" stopOpacity="0.02" />
@@ -192,6 +258,11 @@ export function CashCurveChart({
           hoje
         </text>
 
+        {/* eixo de valores (as linhas; os rótulos vão por cima das barras, lá embaixo) */}
+        {ticksY.filter((v) => v !== 0).map((v) => (
+          <line key={`y-${v}`} x1={M_X} y1={yOf(v)} x2={width - M_X} y2={yOf(v)} className="stroke-slate-100 dark:stroke-white/[0.04]" strokeWidth={1} />
+        ))}
+
         {/* zero (só se o saldo fura) */}
         {minSaldo < 0 && (
           <line x1={M_X} y1={yOf(0)} x2={width - M_X} y2={yOf(0)} stroke="#e11d48" strokeWidth={1} strokeDasharray="4 3" opacity={0.7} />
@@ -202,7 +273,7 @@ export function CashCurveChart({
           <>
             <line x1={M_X} y1={yOf(piso)} x2={width - M_X} y2={yOf(piso)} stroke="#d97706" strokeWidth={1} strokeDasharray="5 4" opacity={0.8} />
             <text x={width - M_X - 4} y={yOf(piso) - 5} textAnchor="end" fontSize={10} fontWeight={600} className="fill-amber-600 dark:fill-amber-400">
-              colchão · {brl(piso)} ({colchao!.label})
+              {estreito ? `colchão · ${kFmt(piso)}` : `colchão · ${brl(piso)} (${colchao!.label})`}
             </text>
           </>
         )}
@@ -227,7 +298,16 @@ export function CashCurveChart({
 
         {/* área + linha do saldo */}
         <path d={area} fill="url(#ccg)" />
+        {linhaSemVendas && (
+          <path d={linhaSemVendas} clipPath="url(#cc-plot)" fill="none" stroke="#94a3b8" strokeWidth={1.4} strokeDasharray="4 4" strokeLinejoin="round" opacity={0.9} />
+        )}
         <path d={linha} fill="none" stroke="#10b981" strokeWidth={2.2} strokeLinejoin="round" />
+
+        {ticksY.map((v) => (
+          <text key={`yl-${v}`} x={M_X + 2} y={yOf(v) - 3} fontSize={9.5} className="fill-slate-400 dark:fill-zinc-500">
+            {v === 0 ? "R$ 0" : kFmt(v).replace("R$ -", "−R$ ")}
+          </text>
+        ))}
 
         {/* marcadores de saída (pontos na curva) */}
         {dias.filter((d) => d.saida > 0).map((d) => (
@@ -240,7 +320,7 @@ export function CashCurveChart({
           return (
             <text
               key={`m-${m.dia}`}
-              x={xOf(m.dia)}
+              x={Math.min(Math.max(xOf(m.dia), M_X + 26), width - M_X - 26)}
               y={yOf(d.saldo) - 10}
               textAnchor="middle"
               fontSize={10.5}
@@ -258,10 +338,14 @@ export function CashCurveChart({
           <text
             x={Math.min(Math.max(xOf(menor.dia) + 8, 70), width - 190)}
             /* Quando o vale está perto do colchão, os dois rótulos caem na
-               mesma linha e viram um borrão: aí este sobe pra cima do ponto. */
+               mesma linha e viram um borrão. Vale acima do colchão: o rótulo
+               desce pra logo abaixo da linha do colchão (a curva está acima e o
+               rótulo da saída do dia fica livre). Abaixo: sobe pra cima do ponto. */
             y={
               piso !== null && Math.abs(yOf(menor.saldo) + 22 - (yOf(piso) - 5)) < 18
-                ? yOf(menor.saldo) - 12
+                ? menor.saldo >= piso
+                  ? yOf(piso) + 14
+                  : yOf(menor.saldo) - 12
                 : yOf(menor.saldo) + 22
             }
             fontSize={11}
@@ -290,6 +374,29 @@ export function CashCurveChart({
             {brl(hover.saldo)}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-zinc-500">saldo projetado no fim do dia</div>
+          {projecao && (
+            <ul className="mt-1.5 space-y-0.5 border-t border-slate-100 dark:border-white/[0.06] pt-1.5 text-[11px]">
+              <li className="text-[10px] uppercase tracking-wide text-slate-400 dark:text-zinc-500">acumulado desde hoje</li>
+              {[
+                { nome: "Vendas novas", valor: hover.nova },
+                { nome: "TMB", valor: hover.tmb },
+                { nome: "Gasto de rotina", valor: -hover.rotina },
+              ].map((f) => (
+                <li key={f.nome} className="flex justify-between gap-2">
+                  <span className="truncate text-slate-600 dark:text-zinc-400">{f.nome}</span>
+                  <span className={`shrink-0 font-semibold tabular-nums ${f.valor >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                    {f.valor >= 0 ? "+" : "−"} {brl(Math.abs(f.valor))}
+                  </span>
+                </li>
+              ))}
+              <li className="flex justify-between gap-2">
+                <span className="truncate text-slate-500 dark:text-zinc-500">Se não vender mais nada</span>
+                <span className={`shrink-0 font-semibold tabular-nums ${hover.semVendas >= 0 ? "text-slate-600 dark:text-zinc-300" : "text-rose-600 dark:text-rose-400"}`}>
+                  {brl(hover.semVendas)}
+                </span>
+              </li>
+            </ul>
+          )}
           {(fluxosDe.get(hover.dia) ?? []).length > 0 && (
             <ul className="mt-1.5 space-y-0.5 border-t border-slate-100 dark:border-white/[0.06] pt-1.5">
               {(fluxosDe.get(hover.dia) ?? [])
@@ -316,7 +423,10 @@ export function CashCurveChart({
       )}
 
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-zinc-400">
-        <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{ background: "#10b981" }} /> Saldo projetado</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{ background: "#10b981" }} /> Saldo projetado{projecao ? " (vendas na média)" : ""}</span>
+        {projecao && (
+          <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 rounded border-t border-dashed" style={{ borderColor: "#94a3b8" }} /> Se não vender mais nada</span>
+        )}
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-1.5 rounded-sm" style={{ background: "#059669", opacity: 0.5 }} /> Entradas previstas</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: "#fb7185" }} /> Saída programada</span>
         {mostraEvento && (

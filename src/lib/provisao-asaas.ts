@@ -1,20 +1,17 @@
 import { unstable_cache } from "next/cache";
-import {
-  fetchAsaasBalance,
-  fetchAsaasPayments,
-  getAsaasConfig,
-  type AsaasPayment,
-} from "@/lib/integrations/asaas";
+import { fetchAsaasBalance, getAsaasConfig } from "@/lib/integrations/asaas";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type { ProvisaoDia } from "@/lib/provisao-caixa";
 
 // Asaas na Provisão de caixa, no mesmo shape da Eduzz:
-// - saldo: já liquidado na conta (entra no "Disponível agora")
-// - pagoPorDia: cobranças CONFIRMED (cliente pagou, crédito futuro) —
-//   usa estimatedCreditDate/creditDate do Asaas; sem ele, infere
-//   cartão D+30 / resto D+1 a partir de confirmedDate||paymentDate||dueDate
-// - vencerPorDia: PENDING assumindo pagamento no vencimento + mesma regra
-// Sem ASAAS_API_KEY configurada, volta ok:false e a página segue só com
-// Eduzz + Inter.
+// - saldo: já liquidado na conta (entra no "Disponível agora"), lido ao vivo
+// - pagoPorDia / vencerPorDia: RPC asaas_a_receber() (migração 0194), a MESMA
+//   lista que a política de distribuição soma. Antes a página lia as
+//   cobranças ao vivo na API, só 60 dias pra frente, e a distribuição não
+//   contava nenhuma — as parcelas mensais "não apareciam no painel"
+//   (Fernando, 18/12). Cartão confirmado: data de crédito do Asaas; parcela
+//   em aberto: Pix no vencimento, boleto no dia seguinte, cartão +30.
+// Sem ASAAS_API_KEY, o saldo fica zerado e as parcelas seguem vindo do banco.
 
 export interface ProvisaoAsaas {
   ok: boolean;
@@ -24,48 +21,23 @@ export interface ProvisaoAsaas {
   vencerPorDia: ProvisaoDia[];
 }
 
-const BILLING_LABEL: Record<string, string> = {
-  CREDIT_CARD: "Cartão",
-  BOLETO: "Boleto",
-  PIX: "Pix",
-  UNDEFINED: "Pix/Boleto",
-};
-
-function addDias(iso: string, n: number): string {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
+interface AReceberRpc {
+  pago_por_dia?: ProvisaoDia[];
+  a_vencer_por_dia?: ProvisaoDia[];
 }
 
-function creditoEstimado(base: string, billingType: string): string {
-  return addDias(base.slice(0, 10), billingType === "CREDIT_CARD" ? 30 : 1);
+function normaliza(dias: ProvisaoDia[] | undefined): ProvisaoDia[] {
+  return (dias ?? []).map((d) => ({
+    dia: String(d.dia),
+    valor: Number(d.valor) || 0,
+    cobrancas: Number(d.cobrancas) || 0,
+    items: (d.items ?? []).map((i) => ({ ...i, valor: Number(i.valor) || 0 })),
+  }));
 }
 
-function agrupaPorDia(
-  pagamentos: { dia: string; p: AsaasPayment }[]
-): ProvisaoDia[] {
-  const porDia = new Map<string, ProvisaoDia>();
-  for (const { dia, p } of pagamentos) {
-    const bucket = porDia.get(dia) ?? { dia, valor: 0, cobrancas: 0, items: [] };
-    const net = p.netValue || p.value || 0;
-    bucket.valor += net;
-    bucket.cobrancas += 1;
-    bucket.items.push({
-      nome: p.description?.trim() || "Cobrança Asaas",
-      produto: "Asaas",
-      metodo: BILLING_LABEL[p.billingType] ?? p.billingType,
-      valor: Math.round(net),
-    });
-    porDia.set(dia, bucket);
-  }
-  return [...porDia.values()]
-    .map((b) => ({ ...b, valor: Math.round(b.valor), items: b.items.sort((a, c) => c.valor - a.valor) }))
-    .sort((a, b) => a.dia.localeCompare(b.dia));
-}
-
-// Três chamadas REST ao Asaas (saldo + confirmadas + pendentes) por render:
-// cacheadas junto com o resto da provisão.
-const getProvisaoAsaasCached = unstable_cache(fetchProvisaoAsaas, ["provisao-asaas-v1"], {
+// Saldo (API) + parcelas (banco) por render: cacheados junto com o resto da
+// provisão.
+const getProvisaoAsaasCached = unstable_cache(fetchProvisaoAsaas, ["provisao-asaas-v2"], {
   revalidate: 300,
   tags: ["provisao"],
 });
@@ -74,43 +46,26 @@ export async function getProvisaoAsaas(hoje: string): Promise<ProvisaoAsaas> {
   return getProvisaoAsaasCached(hoje);
 }
 
+// `hoje` só entra na chave do cache: a RPC calcula o dia em Brasília.
 async function fetchProvisaoAsaas(hoje: string): Promise<ProvisaoAsaas> {
+  void hoje;
   const cfg = getAsaasConfig();
-  if (!cfg) {
-    return { ok: false, erro: "ASAAS_API_KEY não configurada.", saldo: 0, pagoPorDia: [], vencerPorDia: [] };
-  }
+  const admin = getSupabaseAdmin();
   try {
-    const [saldo, confirmed, pending] = await Promise.all([
-      fetchAsaasBalance(cfg),
-      fetchAsaasPayments(cfg, {
-        status: ["CONFIRMED"],
-        dueDateGe: addDias(hoje, -100),
-        dueDateLe: addDias(hoje, 60),
-      }),
-      fetchAsaasPayments(cfg, {
-        status: ["PENDING"],
-        dueDateGe: hoje,
-        dueDateLe: addDias(hoje, 60),
-      }),
+    const [saldo, rec] = await Promise.all([
+      cfg ? fetchAsaasBalance(cfg) : Promise.resolve(0),
+      admin
+        ? admin.rpc("asaas_a_receber").then(({ data, error }) => {
+            if (error) throw new Error(error.message);
+            return (data ?? {}) as AReceberRpc;
+          })
+        : Promise.resolve({} as AReceberRpc),
     ]);
-
-    const pagos = confirmed
-      .map((p) => {
-        const explicito = p.estimatedCreditDate || p.creditDate;
-        const dia = explicito
-          ? explicito.slice(0, 10)
-          : creditoEstimado(p.confirmedDate || p.paymentDate || p.dueDate, p.billingType);
-        return { dia, p };
-      })
-      .filter(({ dia }) => dia > hoje);
-
-    const aVencer = pending.map((p) => ({ dia: creditoEstimado(p.dueDate, p.billingType), p }));
-
     return {
       ok: true,
       saldo,
-      pagoPorDia: agrupaPorDia(pagos),
-      vencerPorDia: agrupaPorDia(aVencer),
+      pagoPorDia: normaliza(rec.pago_por_dia),
+      vencerPorDia: normaliza(rec.a_vencer_por_dia),
     };
   } catch (e) {
     return { ok: false, erro: (e as Error).message, saldo: 0, pagoPorDia: [], vencerPorDia: [] };

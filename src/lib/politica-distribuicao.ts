@@ -35,6 +35,45 @@ export interface PoliticaDistribuicao {
   entradaNovaPorDia?: number;
   /** De onde sai o saldo do dia do vale (migração 0160). */
   composicao?: ComposicaoVale | null;
+  /** Premissas da curva (migração 0193), pra Provisão desenhar a mesma conta. */
+  projecao?: ProjecaoCaixa | null;
+}
+
+/** O que a política soma/desconta dia a dia além do contratado (0193). */
+export interface ProjecaoCaixa {
+  /** Venda nova por dia (ritmo de crédito da Eduzz × fator da política). */
+  novaPorDia: number;
+  /** Fração que cai em até 3 dias (Pix/boleto); o resto (cartão) cai depois de `novaLagDias`. */
+  novaFracaoRapida: number;
+  novaLagDias: number;
+  /** TMB: saldo parado lá (entra hoje), previsão por dia e média depois do fim da previsão. */
+  tmbParado: number;
+  tmbPrevisao: { dia: string; valor: number }[];
+  tmbPorDia: number;
+  tmbCobreAte: string;
+  /** Gasto do dia a dia (mediana mensal dos últimos 3 meses ÷ 30). */
+  rotinaPorDia: number;
+}
+
+export function parseProjecao(j: unknown): ProjecaoCaixa | null {
+  if (!j || typeof j !== "object") return null;
+  const c = j as Record<string, unknown>;
+  const n = (k: string) => Number(c[k] ?? 0);
+  return {
+    novaPorDia: n("nova_por_dia"),
+    novaFracaoRapida: n("nova_fracao_rapida"),
+    novaLagDias: n("nova_lag_dias"),
+    tmbParado: n("tmb_parado"),
+    tmbPrevisao: Array.isArray(c.tmb_previsao)
+      ? (c.tmb_previsao as { dia: string; valor: number }[]).map((x) => ({
+          dia: String(x.dia),
+          valor: Number(x.valor),
+        }))
+      : [],
+    tmbPorDia: n("tmb_por_dia"),
+    tmbCobreAte: String(c.tmb_cobre_ate ?? ""),
+    rotinaPorDia: n("rotina_por_dia"),
+  };
 }
 
 export interface ComposicaoVale {
@@ -43,8 +82,13 @@ export interface ComposicaoVale {
   caixaHoje: number;
   /** Vendido/cobrado e ainda não creditado (Eduzz + Asaas), até o vale. */
   entradasContratadas: number;
+  /** Parte disso que são parcelas do Asaas (0194). */
+  entradasAsaas: number;
   /** Vendas que ainda não aconteceram, pela premissa da política. */
   vendasNovas: number;
+  /** Fração da venda nova que cai em até 3 dias (Pix/boleto) e prazo do resto (0193). */
+  novaFracaoRapida: number;
+  novaLagDias: number;
   tmb: number;
   /** Partes da TMB (migração 0170): saldo parado lá e previsão do retrato que
    *  o Foley manda do painel da TMB; média dos saques depois do fim da previsão. */
@@ -74,7 +118,10 @@ export function parseComposicao(j: unknown): ComposicaoVale | null {
     dias: n("dias"),
     caixaHoje: n("caixa_hoje"),
     entradasContratadas: n("entradas_contratadas"),
+    entradasAsaas: n("entradas_asaas"),
     vendasNovas: n("vendas_novas"),
+    novaFracaoRapida: n("nova_fracao_rapida"),
+    novaLagDias: n("nova_lag_dias"),
     tmb: n("tmb"),
     tmbSaldo: n("tmb_saldo"),
     tmbPrevisao: n("tmb_previsao"),

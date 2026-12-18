@@ -232,6 +232,12 @@ export function CardDistribuicao({
               rotulo="+ Já vendido, ainda vai cair (Eduzz + Asaas)"
               valor={`+ ${brl(p.composicao.entradasContratadas)}`}
             />
+            {p.composicao.entradasAsaas > 0 && (
+              <div className="-mt-0.5 text-[11px] text-slate-500 dark:text-zinc-400">
+                desses, {brl(p.composicao.entradasAsaas)} são parcelas do Asaas (boleto parcelado e
+                cartão)
+              </div>
+            )}
             <div className="-mx-2 rounded-md bg-emerald-100/70 dark:bg-emerald-500/10 px-2 py-1">
               <Linha
                 rotulo="+ Vendas novas projetadas"
@@ -242,6 +248,13 @@ export function CardDistribuicao({
                 {brl((p.entradaNovaPorDia ?? 0) * 30)}/mês ·{" "}
                 {pct(p.composicao.fatorReceitaNova)} do que a Eduzz liberou por dia nos últimos
                 60 dias ({brl(p.composicao.ritmoCreditoDia)}/dia) — conservador de propósito
+                {p.composicao.novaLagDias > 0 && (
+                  <>
+                    {" "}· no prazo de cada método: Pix/boleto ({pct(p.composicao.novaFracaoRapida)}) entra
+                    na hora, cartão ({pct(1 - p.composicao.novaFracaoRapida)}) só depois de{" "}
+                    {p.composicao.novaLagDias} dias — o cartão já vendido está em &ldquo;ainda vai cair&rdquo;
+                  </>
+                )}
               </div>
             </div>
             {p.composicao.tmb > 0 && (

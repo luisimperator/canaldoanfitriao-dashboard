@@ -4,8 +4,8 @@
 //   ASAAS_API_KEY (ou ASAAS_TRANSFER_API_KEY) — chave de API do Asaas
 //   ASAAS_API_URL — (opcional) base; default produção https://api.asaas.com/v3
 //
-// Usado pela Provisão de caixa: saldo disponível + cobranças CONFIRMED
-// (pagas, aguardando crédito) e PENDING (a vencer, previsão).
+// Usado pela Provisão de caixa (saldo disponível) e pelo sync de hora em hora
+// (/api/import/asaas), que grava as cobranças no banco.
 
 export class AsaasApiError extends Error {
   constructor(message: string) {
@@ -111,39 +111,6 @@ export interface AsaasPayment {
   estimatedCreditDate?: string | null;
 }
 
-/**
- * Lista cobranças por janela de vencimento, paginando até o fim.
- * A API ignora filtro de status na query em algumas versões, então o filtro
- * é reaplicado aqui (aprendizado herdado da integração da Podfactory).
- */
-export async function fetchAsaasPayments(
-  cfg: AsaasConfig,
-  opts: { status: string[]; dueDateGe: string; dueDateLe: string }
-): Promise<AsaasPayment[]> {
-  const limit = 100;
-  const all: AsaasPayment[] = [];
-  let offset = 0;
-  for (;;) {
-    const qs = new URLSearchParams({
-      limit: String(limit),
-      offset: String(offset),
-      "dueDate[ge]": opts.dueDateGe,
-      "dueDate[le]": opts.dueDateLe,
-    });
-    for (const s of opts.status) qs.append("status[]", s);
-    const page = await asaasGet<{ data?: AsaasPayment[]; hasMore?: boolean }>(
-      cfg,
-      `/payments?${qs.toString()}`
-    );
-    const items = page.data ?? [];
-    all.push(...items);
-    if (!page.hasMore || items.length === 0 || offset >= 10_000) break;
-    offset += limit;
-  }
-  const allowed = new Set(opts.status);
-  return all.filter((p) => allowed.has(p.status));
-}
-
 // --- Sync pro banco (atribuição de vendedor) ---
 //
 // A provisão de caixa olha o crédito (D+30 do cartão). Aqui é outra pergunta:
@@ -191,6 +158,26 @@ export async function fetchAsaasPaymentsByCreation(
   de: string,
   ate: string
 ): Promise<AsaasPaymentFull[]> {
+  return listarCobrancas(cfg, { "dateCreated[ge]": de, "dateCreated[le]": ate });
+}
+
+/**
+ * Cobranças por VENCIMENTO, qualquer status. A leitura por criação só vê os
+ * últimos N dias: as parcelas que faltam de um parcelamento mais velho saíam
+ * da janela e ficavam com o status congelado no banco (0194).
+ */
+export async function fetchAsaasPaymentsByDue(
+  cfg: AsaasConfig,
+  de: string,
+  ate: string
+): Promise<AsaasPaymentFull[]> {
+  return listarCobrancas(cfg, { "dueDate[ge]": de, "dueDate[le]": ate });
+}
+
+async function listarCobrancas(
+  cfg: AsaasConfig,
+  filtros: Record<string, string>
+): Promise<AsaasPaymentFull[]> {
   const limit = 100;
   const all: AsaasPaymentFull[] = [];
   let offset = 0;
@@ -198,8 +185,7 @@ export async function fetchAsaasPaymentsByCreation(
     const qs = new URLSearchParams({
       limit: String(limit),
       offset: String(offset),
-      "dateCreated[ge]": de,
-      "dateCreated[le]": ate,
+      ...filtros,
     });
     const page = await asaasGet<{ data?: AsaasPaymentFull[]; hasMore?: boolean }>(
       cfg,
