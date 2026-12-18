@@ -1,5 +1,7 @@
+import Link from "next/link";
 import type { PoliticaDistribuicao } from "@/lib/politica-distribuicao";
 import type { DistribuicaoStatus, SaidaExtraProjecao } from "@/lib/distribuicao";
+import { cambioFmt, usd, type InvoicePatrocinio, type Patrocinio } from "@/lib/patrocinio";
 import { brl, shortDate } from "@/lib/format";
 import { FecharDistribuicao } from "@/components/FecharDistribuicao";
 
@@ -238,6 +240,13 @@ export function CardDistribuicao({
                 cartão)
               </div>
             )}
+            {p.composicao.entradasPatrocinio > 0 && (
+              <PatrocinioFaturado
+                total={p.composicao.entradasPatrocinio}
+                invoices={p.composicao.patrocinioInvoices}
+                pat={p.patrocinio ?? null}
+              />
+            )}
             <div className="-mx-2 rounded-md bg-emerald-100/70 dark:bg-emerald-500/10 px-2 py-1">
               <Linha
                 rotulo="+ Vendas novas projetadas"
@@ -390,6 +399,114 @@ function Selo({
     <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${cor}`}>
       {children}
     </span>
+  );
+}
+
+// "+ Patrocínio faturado": invoice em dólar já enviada que cai até o vale, no
+// câmbio do dia (Fernando, 18/12: "com base em fato e sem estimativa").
+function PatrocinioFaturado({
+  total,
+  invoices,
+  pat,
+}: {
+  total: number;
+  invoices: InvoicePatrocinio[];
+  pat: Patrocinio | null;
+}) {
+  const th = "px-1.5 py-1 text-left font-medium";
+  const td = "px-1.5 py-1 tabular-nums whitespace-nowrap";
+  return (
+    <div>
+      <Linha rotulo="+ Patrocínio faturado (invoices enviadas)" valor={`+ ${brl(total)}`} />
+      {/* celular: uma invoice por bloco (a tabela cortava câmbio e R$) */}
+      <div className="mt-1 space-y-1 sm:hidden">
+        {invoices.map((i) => (
+          <div
+            key={i.id}
+            className="rounded-md border border-emerald-200/70 dark:border-white/10 px-2 py-1 text-[11px] text-slate-600 dark:text-zinc-300"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <span>
+                <span className="font-medium text-slate-800 dark:text-zinc-100">{i.invoice}</span> ·{" "}
+                {i.cliente} · {usd(i.valorUsd)}
+              </span>
+              <span className="tabular-nums text-slate-800 dark:text-zinc-100">{brl(i.aReceber)}</span>
+            </div>
+            <div className="text-slate-500 dark:text-zinc-400">
+              envio {shortDate(i.dataEnvio)} · prevista {shortDate(i.dataPrevista)}
+              {i.dataInformada ? " (informada)" : ""}
+              {i.dia !== i.dataPrevista ? ` · atrasada, conta ${shortDate(i.dia)}` : ""} · câmbio{" "}
+              {cambioFmt(i.cambio)}
+              {i.abatido > 0 ? ` · já caiu ${brl(i.abatido)}` : ""}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-1 hidden overflow-x-auto rounded-md border border-emerald-200/70 dark:border-white/10 sm:block">
+        <table className="w-full text-[11px] text-slate-600 dark:text-zinc-300">
+          <thead className="bg-emerald-50/70 dark:bg-white/[0.03] text-slate-500 dark:text-zinc-400">
+            <tr>
+              <th className={th}>Invoice</th>
+              <th className={th}>Cliente</th>
+              <th className={`${th} text-right`}>US$</th>
+              <th className={th}>Envio</th>
+              <th className={th}>Prevista</th>
+              <th className={`${th} text-right`}>Câmbio</th>
+              <th className={`${th} text-right`}>R$</th>
+            </tr>
+          </thead>
+          <tbody>
+            {invoices.map((i) => (
+              <tr key={i.id} className="border-t border-emerald-100 dark:border-white/5">
+                <td className={`${td} font-medium text-slate-800 dark:text-zinc-100`}>{i.invoice}</td>
+                <td className={td}>{i.cliente}</td>
+                <td className={`${td} text-right`}>{usd(i.valorUsd).replace("US$ ", "")}</td>
+                <td className={td}>{shortDate(i.dataEnvio)}</td>
+                <td className={td}>
+                  {shortDate(i.dataPrevista)}
+                  {i.dataInformada ? " (informada)" : ""}
+                  {i.dia !== i.dataPrevista ? ` · atrasada, conta ${shortDate(i.dia)}` : ""}
+                </td>
+                <td className={`${td} text-right`}>{cambioFmt(i.cambio)}</td>
+                <td className={`${td} text-right text-slate-800 dark:text-zinc-100`}>
+                  {brl(i.aReceber)}
+                  {i.abatido > 0 && (
+                    <span className="text-slate-400 dark:text-zinc-500"> (já caiu {brl(i.abatido)})</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
+        {pat?.ptax != null && pat.ptaxDia ? (
+          <>
+            Câmbio = PTAX de venda de {shortDate(pat.ptaxDia)} ({cambioFmt(pat.ptax)})
+            {pat.desagioPct != null && pat.refInvoice ? (
+              <>
+                {" "}− {pat.desagioPct.toLocaleString("pt-BR")}% de deságio, o da última conversão
+                ({pat.refInvoice}
+                {pat.refValorUsd != null && pat.refRecebidoBrl != null && pat.refRecebidoEm
+                  ? `: ${usd(pat.refValorUsd)} viraram ${brl(pat.refRecebidoBrl)} em ${shortDate(pat.refRecebidoEm)}`
+                  : ""}
+                )
+              </>
+            ) : null}
+            . Prevista = envio + prazo do contrato (ou a data que o cliente informou), no dia útil.
+            Sai da conta sozinha quando o resgate da conta global cai no Inter.{" "}
+          </>
+        ) : (
+          <>Sai da conta sozinha quando o resgate da conta global cai no Inter. </>
+        )}
+        <Link
+          href="/financeiro/patrocinios"
+          className="font-semibold text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-300"
+        >
+          Cadastrar invoice →
+        </Link>
+      </div>
+    </div>
   );
 }
 
