@@ -36,6 +36,7 @@ const M_BOT = 34;
 const M_X = 12;
 
 const dataUTC = (iso: string) => new Date(`${iso}T12:00:00Z`);
+const HORIZONTE_DIAS = 60;
 const diffDias = (a: string, b: string) =>
   Math.round((dataUTC(a).getTime() - dataUTC(b).getTime()) / 86_400_000);
 const addDias = (iso: string, n: number) => {
@@ -82,9 +83,10 @@ export function CashCurveChart({
     return () => ro.disconnect();
   }, []);
 
-  // horizonte: do hoje até o último fluxo (mínimo 30 dias)
-  const ultimo = [...entradas, ...saidas].reduce((a, f) => (f.dia > a ? f.dia : a), hoje);
-  const totalDias = Math.max(diffDias(ultimo, hoje) + 1, 30);
+  // horizonte fixo de 60 dias (Fernando, 18/12: "bota só 60 dias"). Ir até o
+  // último fluxo esticava a curva até a última parcela do Asaas, um ano à
+  // frente, e achatava os próximos dois meses, que são o que importa.
+  const totalDias = HORIZONTE_DIAS;
 
   const entradaDe = new Map<string, number>();
   for (const e of entradas) entradaDe.set(e.dia, (entradaDe.get(e.dia) ?? 0) + e.valor);
