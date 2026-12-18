@@ -15,8 +15,28 @@ export type AlunoLinha = {
   ultimo_contato: string | null;
   meses_com_numeros: number;
   fatos: number;
+  links: number;
+  aulas: number;
+  dados: number;
   total: number;
 };
+
+/** Ordenação da lista (?ordem=dados = mais dados coletados; Gusta, 18/12). */
+export const ORDENS: { id: string; label: string }[] = [
+  { id: "", label: "Último contato" },
+  { id: "dados", label: "Mais dados coletados" },
+];
+
+/** Detalhe do placar de dados (título da coluna "Dados"). */
+export function detalheDados(a: Pick<AlunoLinha, "fatos" | "meses_com_numeros" | "links" | "aulas">): string {
+  const n = (v: number, um: string, varios: string) => `${v} ${v === 1 ? um : varios}`;
+  return [
+    n(a.fatos, "dado preenchido", "dados preenchidos"),
+    n(a.meses_com_numeros, "mês com números", "meses com números"),
+    n(a.links, "link de anúncio/perfil", "links de anúncio/perfil"),
+    n(a.aulas, "aula indicada", "aulas indicadas"),
+  ].join(" · ");
+}
 
 export type Fato = {
   key: string;
@@ -182,4 +202,38 @@ export function anunciosDoAluno(msgs: { em: string; texto: string }[]): Anuncio[
     }
   }
   return [...porUrl.values()].sort((a, b) => (a.primeira < b.primeira ? -1 : 1));
+}
+
+// Imóveis no perfil, mês a mês (Fernando, 18/12): medição mensal da página
+// pública do anfitrião no Airbnb (robô foley-imoveis-mes, migração 0191).
+export type ImoveisMes = {
+  mes: string;
+  plataforma: string;
+  perfil_id: string | null;
+  perfil_url: string | null;
+  perfil_nome: string | null;
+  origem: string | null;
+  qtd: number | null;
+  ids: string[];
+  nota: number | null;
+  avaliacoes: number | null;
+  superhost: boolean | null;
+  links_booking: string[];
+  medido_em: string;
+  erro: string | null;
+};
+
+export type ImoveisResumo = {
+  contact_id: string;
+  mes: string;
+  qtd: number;
+  mes_anterior: string | null;
+  qtd_anterior: number | null;
+};
+
+/** Anúncios que entraram e saíram entre duas medições. */
+export function mudancaAnuncios(antes: string[] | null | undefined, depois: string[]) {
+  const a = new Set(antes ?? []);
+  const d = new Set(depois);
+  return { entraram: depois.filter((x) => !a.has(x)), sairam: [...a].filter((x) => !d.has(x)) };
 }

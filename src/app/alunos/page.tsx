@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Card, PageHeader } from "@/components/ui";
 import { getAccess, getServerSupabase } from "@/lib/supabase-server";
-import { FILTROS_PRODUTO, dataBr, quando, type AlunoLinha } from "@/lib/alunos";
+import { FILTROS_PRODUTO, ORDENS, dataBr, detalheDados, quando, type AlunoLinha, type ImoveisResumo } from "@/lib/alunos";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Alunos", robots: { index: false, follow: false } };
@@ -26,10 +26,11 @@ function Restrito() {
   );
 }
 
-function urlCom(base: { q?: string; produto?: string; pagina?: number }) {
+function urlCom(base: { q?: string; produto?: string; ordem?: string; pagina?: number }) {
   const p = new URLSearchParams();
   if (base.q) p.set("q", base.q);
   if (base.produto) p.set("produto", base.produto);
+  if (base.ordem) p.set("ordem", base.ordem);
   if (base.pagina && base.pagina > 1) p.set("pagina", String(base.pagina));
   const s = p.toString();
   return s ? `/alunos?${s}` : "/alunos";
@@ -38,7 +39,7 @@ function urlCom(base: { q?: string; produto?: string; pagina?: number }) {
 export default async function AlunosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; produto?: string; pagina?: string }>;
+  searchParams: Promise<{ q?: string; produto?: string; ordem?: string; pagina?: string }>;
 }) {
   const access = await getAccess();
   if (!access.isAdmin) return <Restrito />;
@@ -47,15 +48,20 @@ export default async function AlunosPage({
   const sp = await searchParams;
   const q = (sp.q ?? "").trim().slice(0, 80);
   const produto = FILTROS_PRODUTO.some((f) => f.id === sp.produto) ? sp.produto! : "";
+  const ordem = ORDENS.some((o) => o.id && o.id === sp.ordem) ? sp.ordem! : "";
   const pagina = Math.max(1, Number.parseInt(sp.pagina ?? "1", 10) || 1);
 
-  const { data, error } = await sb.rpc("alunos_lista", {
+  // alunos_lista_dados (0192) = alunos_lista + placar de dados e ordenação.
+  const { data, error } = await sb.rpc("alunos_lista_dados", {
     p_busca: q || null,
     p_produto: produto || null,
     p_limite: POR_PAGINA,
     p_offset: (pagina - 1) * POR_PAGINA,
+    p_ordem: ordem || null,
   });
   const linhas = (data as AlunoLinha[] | null) ?? [];
+  const { data: imvData } = await sb.rpc("alunos_imoveis_resumo");
+  const imv = new Map(((imvData as ImoveisResumo[] | null) ?? []).map((r) => [r.contact_id, r]));
   const total = linhas[0]?.total ?? 0;
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
 
@@ -73,13 +79,14 @@ export default async function AlunosPage({
           className="min-w-0 flex-1 rounded-full border border-line bg-surface px-4 py-2 text-sm text-ink placeholder:text-ink-2 sm:max-w-sm"
         />
         {produto && <input type="hidden" name="produto" value={produto} />}
+        {ordem && <input type="hidden" name="ordem" value={ordem} />}
         <button className="rounded-full bg-ink px-4 py-2 text-sm font-medium text-surface">Buscar</button>
       </form>
       <div className="flex flex-wrap gap-2 text-sm">
         {[{ id: "", label: "Todos" }, ...FILTROS_PRODUTO].map((f) => (
           <Link
             key={f.id || "todos"}
-            href={urlCom({ q, produto: f.id })}
+            href={urlCom({ q, produto: f.id, ordem })}
             className={`rounded-full border px-3 py-1 ${produto === f.id ? "border-ink bg-ink text-surface" : "border-line text-ink-2"}`}
           >
             {f.label}
@@ -88,6 +95,18 @@ export default async function AlunosPage({
         <span className="self-center text-xs text-ink-2">
           {total.toLocaleString("pt-BR")} {total === 1 ? "pessoa" : "pessoas"}
         </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-xs text-ink-2">Ordenar por:</span>
+        {ORDENS.map((o) => (
+          <Link
+            key={o.id || "ultimo"}
+            href={urlCom({ q, produto, ordem: o.id })}
+            className={`rounded-full border px-3 py-1 ${ordem === o.id ? "border-ink bg-ink text-surface" : "border-line text-ink-2"}`}
+          >
+            {o.label}
+          </Link>
+        ))}
       </div>
       <Card>
         {error ? (
@@ -100,8 +119,17 @@ export default async function AlunosPage({
               <thead className="text-xs text-ink-2">
                 <tr>
                   <th className="py-2 pr-3 font-medium">Nome</th>
+                  <th
+                    className="py-2 pr-3 font-medium"
+                    title="Quanto o Max já sabe da pessoa: dados preenchidos + meses com números (faturamento/ocupação/diária) + links de anúncio/perfil que ela mandou + aulas que o Max indicou"
+                  >
+                    Dados
+                  </th>
                   <th className="py-2 pr-3 font-medium">Cidade</th>
                   <th className="py-2 pr-3 font-medium">Imóveis</th>
+                  <th className="py-2 pr-3 font-medium" title="Anúncios ativos na página pública do anfitrião no Airbnb (medição mensal)">
+                    Imóveis no perfil
+                  </th>
                   <th className="py-2 pr-3 font-medium">Papel</th>
                   <th className="py-2 pr-3 font-medium">Comprou</th>
                   <th className="py-2 pr-3 font-medium">Último contato</th>
@@ -117,8 +145,44 @@ export default async function AlunosPage({
                       </Link>
                       <span className="block text-xs text-ink-2">{a.telefone}</span>
                     </td>
+                    <td className="whitespace-nowrap py-2 pr-3 tabular-nums" title={detalheDados(a)}>
+                      {a.dados > 0 ? (
+                        <span className="cursor-help">
+                          <span className="font-semibold text-ink">{a.dados}</span>
+                          <span className="block text-[11px] text-ink-2">
+                            {[
+                              a.fatos > 0 && `${a.fatos} ${a.fatos === 1 ? "dado" : "dados"}`,
+                              a.meses_com_numeros > 0 && `${a.meses_com_numeros} ${a.meses_com_numeros === 1 ? "mês" : "meses"}`,
+                              a.links > 0 && `${a.links} ${a.links === 1 ? "link" : "links"}`,
+                              a.aulas > 0 && `${a.aulas} ${a.aulas === 1 ? "aula" : "aulas"}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-ink-2">—</span>
+                      )}
+                    </td>
                     <td className="py-2 pr-3">{a.cidade ?? "—"}</td>
                     <td className="py-2 pr-3">{a.imoveis ?? "—"}</td>
+                    <td className="whitespace-nowrap py-2 pr-3 tabular-nums">
+                      {(() => {
+                        const r = imv.get(a.contact_id);
+                        if (!r) return <span className="text-ink-2">—</span>;
+                        const d = r.qtd_anterior != null ? r.qtd - r.qtd_anterior : 0;
+                        return (
+                          <>
+                            {r.qtd}
+                            {d !== 0 && (
+                              <span className={`ml-1 text-[11px] ${d > 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                                {d > 0 ? `▲ +${d}` : `▼ ${d}`}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
+                    </td>
                     <td className="py-2 pr-3">{a.papel ?? "—"}</td>
                     <td className="py-2 pr-3">
                       {a.produtos.length === 0 ? (
@@ -157,7 +221,7 @@ export default async function AlunosPage({
       {paginas > 1 && (
         <div className="flex items-center justify-center gap-3 text-sm">
           {pagina > 1 && (
-            <Link href={urlCom({ q, produto, pagina: pagina - 1 })} className="rounded-full border border-line px-3 py-1 text-ink-2">
+            <Link href={urlCom({ q, produto, ordem, pagina: pagina - 1 })} className="rounded-full border border-line px-3 py-1 text-ink-2">
               ← Anterior
             </Link>
           )}
@@ -165,7 +229,7 @@ export default async function AlunosPage({
             Página {pagina} de {paginas}
           </span>
           {pagina < paginas && (
-            <Link href={urlCom({ q, produto, pagina: pagina + 1 })} className="rounded-full border border-line px-3 py-1 text-ink-2">
+            <Link href={urlCom({ q, produto, ordem, pagina: pagina + 1 })} className="rounded-full border border-line px-3 py-1 text-ink-2">
               Próxima →
             </Link>
           )}
